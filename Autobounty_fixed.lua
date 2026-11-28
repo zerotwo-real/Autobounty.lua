@@ -179,6 +179,8 @@ local Settings = {
         Gun = { Z = 0.1, X = 0.1, C = 0.1, V = 0.1, F = 0.1 }
     },
     FastAttack = false,
+    FastAttackNoKill = true,
+    FastAttackStopHP = 20,
     FruitM1 = false,
     Dragonstorm = false,
     VoidFruitM1 = false,
@@ -211,6 +213,7 @@ local Settings = {
     WebhookOnKill = true,
     WebhookOnHop = true,
     WebhookHideName = false,
+    WebhookChart = true,
     ConfigVersion = 2
 }
 
@@ -254,6 +257,7 @@ function _FZ.ApplyConfigTable(data)
     clampNum("LockTime", 10, 600)
     clampNum("MaxStaySeconds", 60, 3600)
     clampNum("AutoFleeHP", 1, 100)
+    clampNum("FastAttackStopHP", 1, 90)
     clampNum("ESP_FontSize", 8, 28)
     clampNum("NoTargetHopDelay", 1, 30)
     if type(data.V4Only) == "table" then
@@ -1678,13 +1682,14 @@ local function BuildReExecuteScript()
     parts[#parts + 1] = string.format("getgenv().AutoBountyRunTime = %.0f", GetRunTime())
     parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", LastEarned)
     do
-        local okS, kills, earned = pcall(function()
+        local okS, kills, earned, history = pcall(function()
             if HUD.GetSessionStats then return HUD.GetSessionStats() end
-            return 0, 0
+            return 0, 0, ""
         end)
         if okS then
             parts[#parts + 1] = string.format("getgenv().AutoBountyKills = %.0f", tonumber(kills) or 0)
             parts[#parts + 1] = string.format("getgenv().AutoBountySessionEarned = %.0f", tonumber(earned) or 0)
+            parts[#parts + 1] = string.format("getgenv().AutoBountyHistory = %q", tostring(history or ""))
         end
     end
     parts[#parts + 1] = string.format('pcall(function() loadstring(game:HttpGet("%s"))() end)', RE_EXECUTE_URL)
@@ -1729,12 +1734,28 @@ do
     }
     local queue, pumping = {}, false
     local genv = getgenv and getgenv() or {}
+    local function ParseHistory(text)
+        local out = {}
+        if type(text) == "string" then
+            for value in text:gmatch("[^,]+") do
+                local n = tonumber(value)
+                if n then out[#out + 1] = n end
+            end
+        end
+        while #out > 25 do table.remove(out, 1) end
+        return out
+    end
     local session = {
         Earned = tonumber(genv.AutoBountySessionEarned) or 0,
         Kills = tonumber(genv.AutoBountyKills) or 0,
+        History = ParseHistory(genv.AutoBountyHistory),
         LastTarget = nil, LastTargetId = nil
     }
-    HUD.GetSessionStats = function() return session.Kills, session.Earned end
+    HUD.GetSessionStats = function()
+        local parts = {}
+        for i, v in ipairs(session.History) do parts[i] = tostring(math.floor(v)) end
+        return session.Kills, session.Earned, table.concat(parts, ",")
+    end
 
     function Webhook.UrlOk(url)
         if type(url) ~= "string" then return false end
@@ -1791,7 +1812,14 @@ do
     end
 
     local DISCORD_URL = "https://discord.gg/frozy"
-    local COLORS = { Kill = 3066993, Big = 15844367, Hop = 3447003, Test = 10181046 }
+    local ESC = string.char(27)
+    local U = utf8.char
+    local BAR_ON, BAR_OFF = U(0x25B0), U(0x25B1)
+    local ARROW, DOT, RULE, BAR = U(0x25B8), U(0x2022), U(0x2500), U(0x258C)
+    local TL, TR = U(0x25E4), U(0x25E2)
+    local COLORS = { Cyan = 0x00F0FF, Gold = 0xFFC857, Magenta = 0xFF2BD6, Violet = 0x8B5CF6, Blue = 0x3B82F6 }
+
+    local function A(code, text) return ESC .. "[" .. code .. "m" .. tostring(text) .. ESC .. "[0m" end
 
     local function Trunc(text, max)
         text = tostring(text == nil and "" or text)
@@ -1799,9 +1827,38 @@ do
         return text
     end
 
-    local function Field(name, value, inline)
-        value = (value ~= nil and value ~= "") and value or "-"
-        return { name = Trunc(name, 256), value = Trunc(value, 1024), inline = inline ~= false }
+    local function Pad(text, width)
+        text = tostring(text)
+        if #text < width then return text .. string.rep(" ", width - #text) end
+        return text
+    end
+
+    local function Row(label, value, color)
+        return A("0;30", BAR .. " " .. Pad(label, 9)) .. A(color or "0;37", value)
+    end
+
+    local function Rule(width) return A("0;30", string.rep(RULE, width or 30)) end
+
+    local function Bar(fraction, width)
+        fraction = math.clamp(tonumber(fraction) or 0, 0, 1)
+        local on = math.floor(fraction * width + 0.5)
+        return string.rep(BAR_ON, on) .. string.rep(BAR_OFF, width - on)
+    end
+
+    local function Short(n)
+        n = tonumber(n) or 0
+        local a = math.abs(n)
+        if a >= 1e9 then return string.format("%.2fB", n / 1e9) end
+        if a >= 1e6 then return string.format("%.2fM", n / 1e6) end
+        if a >= 1e3 then return string.format("%.1fK", n / 1e3) end
+        return tostring(math.floor(n))
+    end
+
+    local function Milestone(total)
+        total = math.max(tonumber(total) or 0, 0)
+        local step = total < 10e6 and 1e6 or (total < 50e6 and 5e6 or 10e6)
+        local nextGoal = (math.floor(total / step) + 1) * step
+        return nextGoal, (total - (nextGoal - step)) / step
     end
 
     local function RunSeconds()
@@ -1812,12 +1869,6 @@ do
     local function RunTimeText()
         local seconds = RunSeconds()
         return string.format("%02d:%02d:%02d", seconds // 3600, seconds % 3600 // 60, seconds % 60)
-    end
-
-    local function PerHour(value)
-        local seconds = RunSeconds()
-        if seconds < 60 then return "-" end
-        return FormatNumber(value / seconds * 3600)
     end
 
     local function TotalEarned()
@@ -1831,37 +1882,134 @@ do
         return Settings.WebhookHideName and "hidden" or LocalPlayer.Name
     end
 
-    -- opts: Title, Description, Color, Fields, Thumbnail
-    local function Build(opts)
-        local embed = {
-            author = { name = "Frozy Hub  |  Auto Bounty", url = DISCORD_URL },
-            title = Trunc(opts.Title, 256),
-            description = opts.Description and Trunc(opts.Description, 2000) or nil,
-            color = opts.Color or COLORS.Kill,
-            fields = opts.Fields,
-            footer = { text = Trunc(string.format("%s  |  %s", WhoText(), "discord.gg/frozy"), 2048) },
-            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
-        }
-        if opts.Thumbnail then embed.thumbnail = { url = opts.Thumbnail } end
-        return { username = "Frozy Hub", embeds = { embed } }
-    end
-
     local function Headshot(userId)
         userId = tonumber(userId)
         if not userId then return nil end
         return string.format("https://www.roblox.com/headshot-thumbnail/image?userId=%d&width=150&height=150&format=png", userId)
     end
 
-    local function SessionBlock()
-        local avg = session.Kills > 0 and FormatNumber(session.Earned / session.Kills) or "-"
+    local function LiveStats()
+        local secs = RunSeconds()
+        local total = TotalEarned()
         return {
-            Field("Kills", FormatNumber(session.Kills)),
-            Field("Avg / kill", avg),
-            Field("Runtime", RunTimeText()),
-            Field("Total earned", FormatNumber(TotalEarned())),
-            Field("Earned / hour", PerHour(TotalEarned())),
-            Field("Kills / hour", RunSeconds() >= 60 and string.format("%.1f", session.Kills / RunSeconds() * 3600) or "-")
+            Kills = session.Kills,
+            Avg = session.Kills > 0 and session.Earned / session.Kills or 0,
+            Total = total,
+            PerHour = secs >= 60 and total / secs * 3600 or nil,
+            KPH = secs >= 60 and session.Kills / secs * 3600 or nil,
+            Runtime = RunTimeText(),
+            History = session.History
         }
+    end
+
+    local function SessionRows(st)
+        local nextGoal, frac = Milestone(st.Total)
+        return {
+            Row("KILLS", FormatNumber(st.Kills) .. (st.KPH and string.format("   %.1f/h", st.KPH) or ""), "1;37"),
+            Row("AVG/KILL", FormatNumber(st.Avg), "0;37"),
+            Row("TOTAL", FormatNumber(st.Total), "1;32"),
+            Row("PER HOUR", st.PerHour and FormatNumber(st.PerHour) or "-", "1;36"),
+            Row("RUNTIME", st.Runtime, "0;37"),
+            Row("GOAL", Bar(frac, 12) .. " " .. Short(nextGoal), "1;35")
+        }
+    end
+
+    local function ChartUrl(history)
+        if type(history) ~= "table" or #history < 1 then return nil end
+        local points = { 0 }
+        for _, v in ipairs(history) do points[#points + 1] = math.floor(tonumber(v) or 0) end
+        if #points < 2 then return nil end
+        local labels = {}
+        for i = 1, #points do labels[i] = tostring(i - 1) end
+        local cfg = {
+            type = "line",
+            data = { labels = labels, datasets = { {
+                data = points, borderColor = "#00F0FF", backgroundColor = "rgba(0,240,255,0.12)",
+                fill = true, borderWidth = 3, pointRadius = 0, lineTension = 0.35
+            } } },
+            options = {
+                legend = { display = false },
+                scales = {
+                    xAxes = { { display = false } },
+                    yAxes = { { ticks = { fontColor = "#7C8BA5", padding = 6 },
+                        gridLines = { color = "rgba(255,255,255,0.06)", zeroLineColor = "rgba(255,255,255,0.12)" } } }
+                }
+            }
+        }
+        local ok, json = pcall(HttpService.JSONEncode, HttpService, cfg)
+        if not ok then return nil end
+        local ok2, enc = pcall(HttpService.UrlEncode, HttpService, json)
+        if not ok2 then return nil end
+        local url = "https://quickchart.io/chart?bkg=%2306090F&w=720&h=240&f=png&v=2&c=" .. enc
+        if #url > 1900 then return nil end
+        return url
+    end
+
+    -- opts: Title, Header, Rows, Color, Thumbnail, Chart
+    local function Payload(opts)
+        local description = string.format("%s\n```ansi\n%s\n```", opts.Header or "", table.concat(opts.Rows, "\n"))
+        local main = {
+            author = { name = "FROZY HUB  " .. ARROW .. "  AUTO BOUNTY", url = DISCORD_URL },
+            title = Trunc(opts.Title, 256),
+            description = Trunc(description, 4000),
+            color = opts.Color or COLORS.Cyan,
+            footer = { text = Trunc(string.format("%s  %s  discord.gg/frozy", WhoText(), DOT), 2048) },
+            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
+        }
+        if opts.Thumbnail then main.thumbnail = { url = opts.Thumbnail } end
+        local embeds = { main }
+        if opts.Chart then
+            embeds[2] = {
+                color = opts.Color or COLORS.Cyan,
+                title = "SESSION EARNINGS",
+                image = { url = opts.Chart }
+            }
+        end
+        return { username = "Frozy Hub", embeds = embeds }
+    end
+
+    local function KillPayload(data, st)
+        local earned = tonumber(data.Earned) or 0
+        local name = data.Target and tostring(data.Target) or "unknown"
+        local linked = name
+        if data.TargetId and tonumber(data.TargetId) then
+            linked = string.format("[%s](https://www.roblox.com/users/%d/profile)", name, tonumber(data.TargetId))
+        end
+        local rows = {
+            Row("TARGET", name, "1;37"),
+            Row("EARNED", "+" .. FormatNumber(earned), "1;32"),
+            Row("BOUNTY", FormatNumber(data.Current or 0), "1;33"),
+            Rule(30)
+        }
+        for _, line in ipairs(SessionRows(st)) do rows[#rows + 1] = line end
+        return Payload({
+            Title = (data.Test and "TEST  " or "") .. TL .. " ELIMINATION CONFIRMED " .. TR,
+            Header = string.format("**%s**  %s  **+%s**", linked, ARROW, Short(earned)),
+            Rows = rows,
+            Color = earned >= 5000000 and COLORS.Magenta or (earned >= 1000000 and COLORS.Gold or COLORS.Cyan),
+            Thumbnail = (not Settings.WebhookHideName) and Headshot(LocalPlayer.UserId) or nil,
+            Chart = Settings.WebhookChart and ChartUrl(st.History) or nil
+        })
+    end
+
+    local function HopPayload(data, st)
+        local public = data.Public == true
+        local count = tonumber(data.Count)
+        local rows = {
+            Row("ROUTE", public and "Public server" or tostring(data.Region or "?"), "1;36"),
+            Row("PLAYERS", count and (Bar(count / 12, 12) .. " " .. count .. "/12") or "?", "1;37"),
+            Row("BOUNTY", public and "-" or Short(data.Bounty or 0), "1;33"),
+            Row("FROM", tostring(game.JobId):sub(1, 8), "0;37"),
+            Row("TO", tostring(data.Job or "?"):sub(1, 8), "0;37"),
+            Rule(30)
+        }
+        for _, line in ipairs(SessionRows(st)) do rows[#rows + 1] = line end
+        return Payload({
+            Title = (data.Test and "TEST  " or "") .. TL .. " SERVER HOP " .. TR,
+            Header = string.format("Jumping to **%s**", public and "a public server" or tostring(data.Region or "?")),
+            Rows = rows,
+            Color = COLORS.Blue
+        })
     end
 
     function Webhook.Notify(kind, data)
@@ -1869,44 +2017,10 @@ do
         data = data or {}
         if kind == "kill" then
             if not Settings.WebhookOnKill then return end
-            local earned = tonumber(data.Earned) or 0
-            local target = data.Target and tostring(data.Target) or nil
-            if target and data.TargetId then
-                target = string.format("[%s](https://www.roblox.com/users/%d/profile)", target, tonumber(data.TargetId) or 0)
-            end
-            local fields = {
-                Field("Earned", "+" .. FormatNumber(earned)),
-                Field("Current bounty", FormatNumber(data.Current or 0)),
-                Field("Target", target or "unknown")
-            }
-            for _, f in ipairs(SessionBlock()) do fields[#fields + 1] = f end
-            Enqueue(Build({
-                Title = "Bounty earned",
-                Description = string.format("**+%s** bounty collected", FormatNumber(earned)),
-                Color = earned >= 1000000 and COLORS.Big or COLORS.Kill,
-                Fields = fields,
-                Thumbnail = (not Settings.WebhookHideName) and Headshot(LocalPlayer.UserId) or nil
-            }))
+            Enqueue(KillPayload(data, LiveStats()))
         elseif kind == "hop" then
             if not Settings.WebhookOnHop then return end
-            local where = data.Public and "a public server"
-                or string.format("a **%s** server", tostring(data.Region or "?"))
-            local fields = {
-                Field("Region", data.Public and "Any" or (data.Region or "?")),
-                Field("Players", data.Count or "?"),
-                Field("Server bounty", data.Public and "-" or FormatNumber(data.Bounty or 0)),
-                Field("Left server", "`" .. tostring(game.JobId):sub(1, 8) .. "`"),
-                Field("Kills so far", FormatNumber(session.Kills)),
-                Field("Total earned", FormatNumber(TotalEarned())),
-                Field("Earned / hour", PerHour(TotalEarned())),
-                Field("Runtime", RunTimeText())
-            }
-            Enqueue(Build({
-                Title = "Server hop",
-                Description = "Hopping to " .. where,
-                Color = COLORS.Hop,
-                Fields = fields
-            }))
+            Enqueue(HopPayload(data, LiveStats()))
         end
     end
 
@@ -1922,18 +2036,19 @@ do
                 Toast("Invalid URL. It must look like https://discord.com/api/webhooks/ID/TOKEN")
                 return
             end
-            local ok, info = Post(Build({
-                Title = "Webhook test",
-                Description = "Frozy Hub is connected. Kill and hop reports will look like this.",
-                Color = COLORS.Test,
-                Fields = {
-                    Field("Status", "Connected"),
-                    Field("Runtime", RunTimeText()),
-                    Field("Total earned", FormatNumber(TotalEarned()))
-                },
-                Thumbnail = (not Settings.WebhookHideName) and Headshot(LocalPlayer.UserId) or nil
-            }))
-            Toast(ok and "Test message sent" or ("Failed: " .. tostring(info)))
+            local sample = {
+                Kills = 12, Avg = 1180000, Total = 14160000, PerHour = 3480000, KPH = 7.4,
+                Runtime = "02:03:41",
+                History = { 800000, 1900000, 3100000, 4300000, 5200000, 6900000, 8100000, 9400000, 11000000, 12300000, 13100000, 14160000 }
+            }
+            local ok1, info1 = Post(KillPayload({ Earned = 1250000, Current = 48200000, Target = "SampleTarget", Test = true }, sample))
+            task.wait(1.2)
+            local ok2, info2 = Post(HopPayload({ Region = "Singapore", Count = 8, Bounty = 5200000, Job = "d3adb33f", Test = true }, sample))
+            if ok1 and ok2 then
+                Toast("Test messages sent (kill + hop)")
+            else
+                Toast("Failed: " .. tostring(ok1 and info2 or info1))
+            end
         end)
     end
 
@@ -1955,6 +2070,8 @@ do
                     local earned = current - last
                     session.Earned += earned
                     session.Kills += 1
+                    session.History[#session.History + 1] = session.Earned
+                    if #session.History > 25 then table.remove(session.History, 1) end
                     Webhook.Notify("kill", { Earned = earned, Current = current, Target = session.LastTarget, TargetId = session.LastTargetId })
                 end
                 last = current
@@ -2097,11 +2214,57 @@ local function MatchServerRelaxed(info)
     return MatchRegion(info)
 end
 
+-- Only PUBLIC servers may be hop targets: private/reserved/VIP servers are rejected.
+local HopPublicIds = nil
+local PublicIdCache = { At = 0, Ids = nil }
+
+local function FetchPublicIds()
+    if PublicIdCache.Ids and tick() - PublicIdCache.At < 60 then return PublicIdCache.Ids end
+    local ids, count = {}, 0
+    for _, order in ipairs({ "Asc", "Desc" }) do
+        local cursor = nil
+        for _ = 1, 3 do
+            local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100"):format(game.PlaceId, order)
+            if cursor then url = url .. "&cursor=" .. cursor end
+            local ok, body = pcall(function() return game:HttpGet(url) end)
+            if not ok or type(body) ~= "string" then break end
+            local ok2, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
+            if not ok2 or type(data) ~= "table" or type(data.data) ~= "table" then break end
+            for _, srv in ipairs(data.data) do
+                if type(srv.id) == "string" then
+                    if ids[srv.id] == nil then count += 1 end
+                    ids[srv.id] = tonumber(srv.playing) or 0
+                end
+            end
+            local nextCursor = data.nextPageCursor
+            if type(nextCursor) ~= "string" or nextCursor == "" then break end
+            cursor = nextCursor
+            task.wait(0.4)
+        end
+    end
+    if count == 0 then return nil end
+    PublicIdCache = { At = tick(), Ids = ids }
+    return ids
+end
+
+local function LooksPrivate(info)
+    for key, value in pairs(info) do
+        if type(key) == "string" and value and value ~= 0 and value ~= "" then
+            local k = key:lower()
+            if k:find("private") or k:find("reserved") or k:find("vip") or k:find("accesscode") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function CollectMatches(servers, predicate)
     local matches = {}
     if type(servers) ~= "table" then return matches end
     for job, info in pairs(servers) do
-        if job ~= game.JobId and predicate(info) then
+        local isPublic = info.Public == true or (not LooksPrivate(info) and (HopPublicIds == nil or HopPublicIds[job] ~= nil))
+        if job ~= game.JobId and isPublic and predicate(info) then
             table.insert(matches, { Job = job, Region = info.Region, Count = info.Count, Bounty = info.Bounty, Public = info.Public })
         end
     end
@@ -2200,6 +2363,7 @@ local function BeginHopMatch()
         end
 
         HopToast("Scanning servers...")
+        HopPublicIds = FetchPublicIds()
         local servers = GetServerList()
         local target = PickServer(servers)
         if not target then
@@ -2245,14 +2409,25 @@ local function BeginHopMatch()
         pcall(Webhook.Notify, "hop", target)
         local browser = _FZ.ReplicatedStorage:FindFirstChild("__ServerBrowser")
         local sent, timedOut = false, false
-        if browser and not target.Public then
-            local ok, _, to = InvokeTimeout(browser, 8, "teleport", target.Job)
-            sent, timedOut = ok, to
-        end
-        if not sent then
+        local function teleportService()
             pcall(function()
                 game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, target.Job, LocalPlayer)
             end)
+        end
+        if HopPublicIds ~= nil or target.Public then
+            -- target is a verified public server: join it directly, use the game's remote only as backup
+            teleportService()
+            task.wait(6)
+            if token ~= HopToken then return end
+            if browser and not target.Public then
+                InvokeTimeout(browser, 8, "teleport", target.Job)
+            end
+        else
+            if browser then
+                local ok, _, to = InvokeTimeout(browser, 8, "teleport", target.Job)
+                sent, timedOut = ok, to
+            end
+            if not sent then teleportService() end
         end
         task.wait(12)
         if token ~= HopToken then return end
@@ -3010,12 +3185,22 @@ end)
 
 local M1_RANGE = 500
 
+-- true when "don't kill" is on and this model is a player at/below the HP limit
+function _FZ.IsLowPlayer(model, hum)
+    if not Settings.FastAttackNoKill or not model or not hum then return false end
+    if not _FZ.Players:GetPlayerFromCharacter(model) then return false end
+    local pct = hum.Health / math.max(hum.MaxHealth, 1) * 100
+    return pct <= (tonumber(Settings.FastAttackStopHP) or 20)
+end
+
 local function AddAttackTarget(list, seen, model, myPos)
     if not model or seen[model] or #list >= 15 then return end
     local root = model:FindFirstChild("HumanoidRootPart")
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not root or not hum or hum.Health <= 0 then return end
     if (root.Position - myPos).Magnitude > M1_RANGE then return end
+    -- only bring other players down to low HP; the finishing blow is left to skills
+    if _FZ.IsLowPlayer(model, hum) then return end
     seen[model] = true
     list[#list + 1] = { Model = model, Root = root, Head = model:FindFirstChild("Head") or root }
 end
@@ -3149,6 +3334,7 @@ task.spawn(function()
             local hum = model:FindFirstChildOfClass("Humanoid")
             if not root or not hum or hum.Health <= 0 then return end
             if (root.Position - myRoot.Position).Magnitude > M1_RANGE then return end
+            if _FZ.IsLowPlayer(model, hum) then return end
             local dir = (root.Position - myRoot.Position).Unit
             pcall(function()
                 remote:FireServer(Vector3.new(dir.X, dir.Y, dir.Z), 1, true)
@@ -3172,6 +3358,24 @@ task.spawn(function()
         local remote = fruit and fruit:FindFirstChild("LeftClickRemote")
         if not remote then continue end
         local maxCombo = GetMaxCombo(fruit)
+        local blocked = false
+        if Settings.FastAttackNoKill then
+            local myRoot = _FZ.GetHRP(LocalPlayer)
+            if myRoot then
+                for _, plr in ipairs(_FZ.Players:GetPlayers()) do
+                    local char = plr ~= LocalPlayer and plr.Character
+                    local root = char and char:FindFirstChild("HumanoidRootPart")
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if root and hum and hum.Health > 0
+                        and (root.Position - myRoot.Position).Magnitude <= M1_RANGE
+                        and _FZ.IsLowPlayer(char, hum) then
+                        blocked = true
+                        break
+                    end
+                end
+            end
+        end
+        if blocked then continue end
         pcall(function()
             remote:FireServer(Vector3.new(9e30, 9e30, 9e30), maxCombo, true)
         end)
@@ -3711,6 +3915,25 @@ UI["FastAttack"] = Tabs.Attacks:Toggle({
     end
 })
 
+UI["FastAttackNoKill"] = Tabs.Attacks:Toggle({
+    Title = _FZ.T("Don't kill players (Fast Attack / M1)"),
+    Desc = _FZ.T("Fast Attack, Fruit M1 and Void Fruit M1 stop at low HP so skills finish them"),
+    Value = Settings.FastAttackNoKill,
+    Callback = function(value)
+        Settings.FastAttackNoKill = value
+    end
+})
+
+UI["FastAttackStopHP"] = Tabs.Attacks:Slider({
+    Title = _FZ.T("M1 / Fast Attack stop at HP (%)"),
+    Value = { Min = 1, Max = 90, Default = Settings.FastAttackStopHP },
+    Step = 1,
+    IsTextbox = true,
+    Callback = function(value)
+        Settings.FastAttackStopHP = value
+    end
+})
+
 UI["FruitM1"] = Tabs.Attacks:Toggle({
     Title = _FZ.T("Fruit M1"),
     Value = Settings.FruitM1 == true,
@@ -3989,6 +4212,12 @@ do
         Value = Settings.WebhookHideName,
         Callback = function(v) Settings.WebhookHideName = v == true end
     })
+    UI["WebhookChart"] = WebhookTab:Toggle({
+        Title = "Earnings chart",
+        Desc = "Adds a session earnings graph (rendered by quickchart.io, no names sent)",
+        Value = Settings.WebhookChart,
+        Callback = function(v) Settings.WebhookChart = v == true end
+    })
     WebhookTab:Button({
         Title = "Send Test Message",
         AutoSave = false,
@@ -4046,6 +4275,8 @@ local SYNC_ITEMS = {
     { "FPSBoost", "toggle", function() return Settings.FPSBoost end },
     { "WaterWalk", "toggle", function() return Settings.WaterWalk end },
     { "FastAttack", "toggle", function() return Settings.FastAttack end },
+    { "FastAttackNoKill", "toggle", function() return Settings.FastAttackNoKill end },
+    { "FastAttackStopHP", "value", function() return Settings.FastAttackStopHP end },
     { "FruitM1", "toggle", function() return Settings.FruitM1 end },
     { "Dragonstorm", "toggle", function() return Settings.Dragonstorm end },
     { "VoidFruitM1", "toggle", function() return Settings.VoidFruitM1 end },
@@ -4077,7 +4308,8 @@ local SYNC_ITEMS = {
     { "WebhookUrl", "input", function() return Settings.WebhookUrl end },
     { "WebhookOnKill", "toggle", function() return Settings.WebhookOnKill end },
     { "WebhookOnHop", "toggle", function() return Settings.WebhookOnHop end },
-    { "WebhookHideName", "toggle", function() return Settings.WebhookHideName end }
+    { "WebhookHideName", "toggle", function() return Settings.WebhookHideName end },
+    { "WebhookChart", "toggle", function() return Settings.WebhookChart end }
 }
 
 for weaponTip, prefix in pairs({ Melee = "Melee", Sword = "Sword", ["Blox Fruit"] = "Fruit", Gun = "Gun" }) do
