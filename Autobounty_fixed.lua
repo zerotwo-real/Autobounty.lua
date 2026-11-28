@@ -1,23 +1,24 @@
 ----- open source------pls join my discord server  https://discord.gg/frozy
+local _FZ = {}
 repeat task.wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
 if _G.FROZY_HUB_autobounty_Loaded then
 	return
 end
 
 _G.FROZY_HUB_autobounty_Loaded = true
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local VirtualUser = game:GetService("VirtualUser")
-local CommF = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
-local CommE = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommE")
+_FZ.Players = game:GetService("Players")
+_FZ.RunService = game:GetService("RunService")
+_FZ.ReplicatedStorage = game:GetService("ReplicatedStorage")
+_FZ.Workspace = game:GetService("Workspace")
+_FZ.VirtualInputManager = game:GetService("VirtualInputManager")
+_FZ.VirtualUser = game:GetService("VirtualUser")
+_FZ.CommF = _FZ.ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
+_FZ.CommE = _FZ.ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommE")
 
-local LocalPlayer = Players.LocalPlayer
-local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+local LocalPlayer = _FZ.Players.LocalPlayer
+_FZ.Net = _FZ.ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
 
-local function T(text)
+function _FZ.T(text)
     return text
 end
 
@@ -28,20 +29,20 @@ if getgenv then
     getgenv().AutoBountyMainLoaded = true
 end
 
-local LastCaughtError = nil
+_FZ.LastCaughtError = nil
 
-local function SafeCall(fn, ...)
+function _FZ.SafeCall(fn, ...)
     local ok, err = pcall(fn, ...)
     if not ok then
-        LastCaughtError = tostring(err)
+        _FZ.LastCaughtError = tostring(err)
     end
     return ok, err
 end
 
-local SaveConfig
-local ConfigLoading = true
 
-local InjectedConfig = (function()
+_FZ.ConfigLoading = true
+
+_FZ.InjectedConfig = (function()
     local env = getgenv and getgenv()
     local cfg = env and env.Config
     if type(cfg) ~= "table" then return nil end
@@ -66,7 +67,7 @@ end
 
 local Window = WindUI:CreateWindow({
     Title = "Auto Bounty",
-    Author = T("discord.gg/frozy"),
+    Author = _FZ.T("discord.gg/frozy"),
     Folder = "AutoBountyMain",
     Size = UDim2.fromOffset(640, 520),
     Theme = "Dark",
@@ -91,22 +92,22 @@ local UI = {}
 
 local Tabs = {
     Discord = Window:Tab({ Title = "Discord" }),
-    Bounty = Window:Tab({ Title = T("Auto Bounty") }),
-    Skills = Window:Tab({ Title = T("Skill Config") }),
-    Attacks = Window:Tab({ Title = T("Combat Settings") }),
+    Bounty = Window:Tab({ Title = _FZ.T("Auto Bounty") }),
+    Skills = Window:Tab({ Title = _FZ.T("Skill Config") }),
+    Attacks = Window:Tab({ Title = _FZ.T("Combat Settings") }),
     ESP = Window:Tab({ Title = "ESP" }),
-    Server = Window:Tab({ Title = T("Server") }),
+    Server = Window:Tab({ Title = _FZ.T("Server") }),
     Webhook = Window:Tab({ Title = "Webhook" }),
-    Settings = Window:Tab({ Title = T("Settings") })
+    Settings = Window:Tab({ Title = _FZ.T("Settings") })
 }
 
-local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
+_FZ.AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
 
-local WIDGET_METHODS = { "Toggle", "Slider", "Dropdown", "Button", "Input" }
+_FZ.WIDGET_METHODS = { "Toggle", "Slider", "Dropdown", "Button", "Input" }
 
-local function WrapTabForAutoSave(tab)
+function _FZ.WrapTabForAutoSave(tab)
     local wrapped = 0
-    for _, name in ipairs(WIDGET_METHODS) do
+    for _, name in ipairs(_FZ.WIDGET_METHODS) do
         local original = tab[name]
         if type(original) == "function" then
             tab[name] = function(self, config, ...)
@@ -117,15 +118,15 @@ local function WrapTabForAutoSave(tab)
                         local results = table.pack(pcall(userCallback, ...))
                         local ok, err = results[1], results[2]
                         if not ok then
-                            LastCaughtError = T("Widget callback error: ") .. tostring(err)
+                            _FZ.LastCaughtError = _FZ.T("Widget callback error: ") .. tostring(err)
                         end
                         if not ok then error(err, 0) end
                         return table.unpack(results, 2, results.n)
                     end
                     if name == "Button" then
-                        AutoSaveStatus.Buttons += 1
+                        _FZ.AutoSaveStatus.Buttons += 1
                     else
-                        AutoSaveStatus.Wrapped += 1
+                        _FZ.AutoSaveStatus.Wrapped += 1
                     end
                 end
                 return original(self, config, ...)
@@ -137,17 +138,17 @@ local function WrapTabForAutoSave(tab)
 end
 
 for _, tab in pairs(Tabs) do
-    local ok, err = pcall(WrapTabForAutoSave, tab)
+    local ok, err = pcall(_FZ.WrapTabForAutoSave, tab)
     if ok then
-        AutoSaveStatus.Tabs += 1
+        _FZ.AutoSaveStatus.Tabs += 1
     else
-        table.insert(AutoSaveStatus.Failed, tostring(err))
+        table.insert(_FZ.AutoSaveStatus.Failed, tostring(err))
     end
 end
 
-ConfigLoading = true
+_FZ.ConfigLoading = true
 
-local function AddSeparator(tab, title)
+function _FZ.AddSeparator(tab, title)
     return tab:Section({ Title = title or "──────" })
 end
 
@@ -159,7 +160,7 @@ do
             table.insert(missing, name)
         end
     end
-    AutoSaveStatus.Missing = #missing > 0 and table.concat(missing, ", ") or nil
+    _FZ.AutoSaveStatus.Missing = #missing > 0 and table.concat(missing, ", ") or nil
 end
 
 local Settings = {
@@ -199,7 +200,7 @@ local Settings = {
     HoldWeapon = "Melee",
     ServerRegion = "Singapore",
     HopPlayerRange = "1-12",
-    HopBountyRange = T("> 3M"),
+    HopBountyRange = _FZ.T("> 3M"),
     AutoLoadConfig = true,
     AutoSaveConfig = true,
     SelectTeam = "Pirates",
@@ -213,14 +214,14 @@ local Settings = {
     ConfigVersion = 2
 }
 
-local INTERNAL_CONFIG_KEYS = {
+_FZ.INTERNAL_CONFIG_KEYS = {
     BountyBase = true,
     AutoBountyBountyBase = true,
     AutoBountyEarned = true,
     AutoBountyRunTime = true
 }
 
-local OBSOLETE_CONFIG_KEYS = {
+_FZ.OBSOLETE_CONFIG_KEYS = {
     LockCounts = true,
     Blacklist = true,
     FastAttackMode = true,
@@ -228,14 +229,14 @@ local OBSOLETE_CONFIG_KEYS = {
     FastAttackPlayers = true
 }
 
-local function IsSkippedConfigKey(key)
-    return INTERNAL_CONFIG_KEYS[key] or OBSOLETE_CONFIG_KEYS[key]
+function _FZ.IsSkippedConfigKey(key)
+    return _FZ.INTERNAL_CONFIG_KEYS[key] or _FZ.OBSOLETE_CONFIG_KEYS[key]
 end
 
-local function ApplyConfigTable(data)
+function _FZ.ApplyConfigTable(data)
     if type(data) ~= "table" then return false end
     for key, value in pairs(data) do
-        if key ~= "Hold" and key ~= "V4Only" and not IsSkippedConfigKey(key) then
+        if key ~= "Hold" and key ~= "V4Only" and not _FZ.IsSkippedConfigKey(key) then
             local current = Settings[key]
             -- only accept known keys with the same value type (a bad config must never break the script)
             if current ~= nil and type(value) == type(current) then
@@ -274,25 +275,25 @@ local function ApplyConfigTable(data)
     return true
 end
 
-ApplyConfigTable(InjectedConfig)
+_FZ.ApplyConfigTable(_FZ.InjectedConfig)
 
-local TeamConfigReady = false
+_FZ.TeamConfigReady = false
 
-local function ApplyTeam(team)
-    if not TeamConfigReady or not team or team == "" then return end
+function _FZ.ApplyTeam(team)
+    if not _FZ.TeamConfigReady or not team or team == "" then return end
     local cur = LocalPlayer.Team
     if cur and cur.Name == team then return end
-    pcall(function() CommF:InvokeServer("SetTeam", team) end)
-    pcall(function() CommF:InvokeServer("SetTeam2", team) end)
+    pcall(function() _FZ.CommF:InvokeServer("SetTeam", team) end)
+    pcall(function() _FZ.CommF:InvokeServer("SetTeam2", team) end)
 end
 
 do
     task.spawn(function()
         local configWait = tick() + 30
-        while not TeamConfigReady and tick() < configWait do
+        while not _FZ.TeamConfigReady and tick() < configWait do
             task.wait(0.05)
         end
-        TeamConfigReady = true
+        _FZ.TeamConfigReady = true
 
         local deadline = tick() + 20
         local nextTry = 0
@@ -300,7 +301,7 @@ do
             local team = LocalPlayer.Team
             if team and team.Name == Settings.SelectTeam then break end
             if tick() >= nextTry then
-                SafeCall(ApplyTeam, Settings.SelectTeam)
+                _FZ.SafeCall(_FZ.ApplyTeam, Settings.SelectTeam)
                 nextTry = tick() + 1.5
             end
             task.wait(0.2)
@@ -308,28 +309,28 @@ do
     end)
 end
 
-local CurrentTarget = nil
-local CurrentTargetRoot = nil
-local ChaseActive = false
-local ChaseConnection = nil
-local ActiveTween = nil
-local ChaseSample = nil
+_FZ.CurrentTarget = nil
+_FZ.CurrentTargetRoot = nil
+_FZ.ChaseActive = false
+_FZ.ChaseConnection = nil
+_FZ.ActiveTween = nil
+_FZ.ChaseSample = nil
 local Random = Random.new()
 
-local TargetLockStart = 0
-local TargetInvalidSince = nil
-local TempSkipUntil = {}
-local OffsetAngle = Random:NextNumber(0, math.pi * 2)
-local NextOffsetRefresh = 0
-local FleeActive = false
-local SoruLastTime = 0
+_FZ.TargetLockStart = 0
+_FZ.TargetInvalidSince = nil
+_FZ.TempSkipUntil = {}
+_FZ.OffsetAngle = Random:NextNumber(0, math.pi * 2)
+_FZ.NextOffsetRefresh = 0
+_FZ.FleeActive = false
+_FZ.SoruLastTime = 0
 
-local NextTargetSwitch = 0
-local NoTargetSince = nil
-local TargetLostTime = 0
-local LastScanTime = 0
+_FZ.NextTargetSwitch = 0
+_FZ.NoTargetSince = nil
+_FZ.TargetLostTime = 0
+_FZ.LastScanTime = 0
 
-local Stay = {
+_FZ.Stay = {
     Combat = {},
     Enter = tick(),
     Armed = false,
@@ -354,7 +355,7 @@ do
         Queue = {}, Head = 1, Tail = 0, Seen = setmetatable({}, { __mode = "k" }),
         Lighting = game:GetService("Lighting"), FlagName = "RemoteEventSingleInvocationSizeLimit"
     }
-    Stay.Performance = Boost
+    _FZ.Stay.Performance = Boost
     function Boost:Write(obj, property, value)
         pcall(function()
             local old = obj[property]
@@ -367,10 +368,10 @@ do
         end)
     end
     function Boost:Protected(obj)
-        local characters = Workspace:FindFirstChild("Characters")
+        local characters = _FZ.Workspace:FindFirstChild("Characters")
         local cursor = obj
-        while cursor and cursor ~= Workspace and cursor ~= self.Lighting do
-            if cursor == Workspace.CurrentCamera or cursor == characters
+        while cursor and cursor ~= _FZ.Workspace and cursor ~= self.Lighting do
+            if cursor == _FZ.Workspace.CurrentCamera or cursor == characters
                 or cursor:IsA("Tool") or cursor:IsA("GuiBase2d")
                 or (cursor:IsA("Model") and cursor:FindFirstChildOfClass("Humanoid")) then return true end
             cursor = cursor.Parent
@@ -385,13 +386,13 @@ do
             self:Write(obj, "Enabled", false)
         elseif obj:IsA("BasePart") then
             self:Write(obj, "CastShadow", false)
-            local map = Workspace:FindFirstChild("Map")
+            local map = _FZ.Workspace:FindFirstChild("Map")
             if map and obj:IsDescendantOf(map) then
                 self:Write(obj, "Material", Enum.Material.SmoothPlastic)
                 self:Write(obj, "Reflectance", 0)
             end
         elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            local map = Workspace:FindFirstChild("Map")
+            local map = _FZ.Workspace:FindFirstChild("Map")
             if map and obj:IsDescendantOf(map) then self:Write(obj, "Transparency", 1) end
         end
     end
@@ -442,29 +443,29 @@ do
         self.Seen = setmetatable({}, { __mode = "k" })
         if value then
             self:Write(self.Lighting, "GlobalShadows", false)
-            local terrain = Workspace:FindFirstChildOfClass("Terrain")
+            local terrain = _FZ.Workspace:FindFirstChildOfClass("Terrain")
             if terrain then
                 self:Write(terrain, "WaterWaveSize", 0)
                 self:Write(terrain, "WaterWaveSpeed", 0)
                 self:Write(terrain, "WaterReflectance", 0)
             end
-            self:Push(Workspace, true)
+            self:Push(_FZ.Workspace, true)
             self:Push(self.Lighting, true)
-            self.WorldAdded = Workspace.DescendantAdded:Connect(function(obj) self:Push(obj, false) end)
+            self.WorldAdded = _FZ.Workspace.DescendantAdded:Connect(function(obj) self:Push(obj, false) end)
             self.LightAdded = self.Lighting.DescendantAdded:Connect(function(obj) self:Push(obj, false) end)
         else
             for obj in pairs(self.Saved) do self:Push(obj, false) end
         end
         if not self.Worker then
-            self.Worker = RunService.Heartbeat:Connect(function() SafeCall(self.Drain, self) end)
+            self.Worker = _FZ.RunService.Heartbeat:Connect(function() _FZ.SafeCall(self.Drain, self) end)
         end
     end
 end
 
-local WeaponLockUntil = 0
-local SkillLoopThread = nil
+_FZ.WeaponLockUntil = 0
+_FZ.SkillLoopThread = nil
 
-local Aim = {
+_FZ.Aim = {
     Pos = nil,
     Part = nil,
     Position = nil,
@@ -484,29 +485,29 @@ pcall(function()
     end
 end)
 LocalPlayer.Idled:Connect(function()
-    VirtualUser:CaptureController()
-    VirtualUser:ClickButton2(Vector2.new())
+    _FZ.VirtualUser:CaptureController()
+    _FZ.VirtualUser:ClickButton2(Vector2.new())
 end)
 
-local function GetHRP(plr)
+function _FZ.GetHRP(plr)
     plr = plr or LocalPlayer
     local char = plr and plr.Character
     return char and char:FindFirstChild("HumanoidRootPart")
 end
 
-local function GetHumanoid(plr)
+function _FZ.GetHumanoid(plr)
     plr = plr or LocalPlayer
     local char = plr and plr.Character
     return char and char:FindFirstChildOfClass("Humanoid")
 end
 
 -- Keep only the current engagement when crossing a safe-zone boundary.
-function Stay:UpdateEngagement(plr)
+function _FZ.Stay:UpdateEngagement(plr)
     local char = plr and plr.Character
     local ownChar = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     local ownHum = ownChar and ownChar:FindFirstChildOfClass("Humanoid")
-    local root, ownRoot = GetHRP(plr), GetHRP(LocalPlayer)
+    local root, ownRoot = _FZ.GetHRP(plr), _FZ.GetHRP(LocalPlayer)
     local fight = self.Combat
     if fight.Player ~= plr or fight.Character ~= char or fight.OwnCharacter ~= ownChar then
         fight = { Player = plr, Character = char, OwnCharacter = ownChar }
@@ -534,8 +535,8 @@ function Stay:UpdateEngagement(plr)
     fight.Health, fight.OwnHealth = hum.Health, ownHum.Health
 end
 
-local function EquipTool(tool)
-    local hum = GetHumanoid(LocalPlayer)
+function _FZ.EquipTool(tool)
+    local hum = _FZ.GetHumanoid(LocalPlayer)
     if not hum or hum.Sit or not tool then return false end
     if tool.Parent ~= LocalPlayer.Character then
         pcall(function() hum:EquipTool(tool) end)
@@ -545,7 +546,7 @@ local function EquipTool(tool)
     return equipped == tool
 end
 
-local function FindWeaponTool(weaponTip)
+function _FZ.FindWeaponTool(weaponTip)
     local function scan(container)
         if not container then return nil end
         for _, item in ipairs(container:GetChildren()) do
@@ -558,16 +559,16 @@ local function FindWeaponTool(weaponTip)
     return scan(LocalPlayer.Character) or scan(LocalPlayer:FindFirstChild("Backpack"))
 end
 
-local function LockWeapon(owner, duration)
+function _FZ.LockWeapon(owner, duration)
     local now = tick()
-    WeaponLockUntil = math.max(WeaponLockUntil, now + duration)
+    _FZ.WeaponLockUntil = math.max(_FZ.WeaponLockUntil, now + duration)
 end
 
-local function IsWeaponLocked()
-    return tick() < WeaponLockUntil
+function _FZ.IsWeaponLocked()
+    return tick() < _FZ.WeaponLockUntil
 end
 
-local SafeZonePositions = {
+_FZ.SafeZonePositions = {
     World1 = {
         { pos = Vector3.new(-3000, 250, 2057), radius = 700 },
         { pos = Vector3.new(1101, 16, 1446), radius = 400 }
@@ -587,24 +588,24 @@ local SafeZonePositions = {
     }
 }
 
-local function GetSafeZones()
+function _FZ.GetSafeZones()
     if game.PlaceId == 2753915549 or game.PlaceId == 85211729168715 then
-        return SafeZonePositions.World1
+        return _FZ.SafeZonePositions.World1
     elseif game.PlaceId == 4442272183 or game.PlaceId == 79091703265657 then
-        return SafeZonePositions.World2
+        return _FZ.SafeZonePositions.World2
     elseif game.PlaceId == 7449423635 or game.PlaceId == 100117331123089 then
-        return SafeZonePositions.World3
+        return _FZ.SafeZonePositions.World3
     end
     return nil
 end
 
-local function IsInSafeZone(plr)
+function _FZ.IsInSafeZone(plr)
     if not plr or not plr.Character then return false end
     local char = plr.Character
     if char:FindFirstChild("TempSafeZone") then return true end
     local hrp = char:FindFirstChild("HumanoidRootPart")
     if not hrp then return false end
-    local origin = Workspace:FindFirstChild("_WorldOrigin")
+    local origin = _FZ.Workspace:FindFirstChild("_WorldOrigin")
     local liveZones = origin and origin:FindFirstChild("SafeZones")
     if liveZones then
         local pos = hrp.Position
@@ -618,7 +619,7 @@ local function IsInSafeZone(plr)
             end
         end
     end
-    local zones = GetSafeZones()
+    local zones = _FZ.GetSafeZones()
     if not zones then return false end
     local pos = hrp.Position
     for _, zone in ipairs(zones) do
@@ -667,9 +668,9 @@ local function EvaluateTarget(plr)
     if hum.Health <= 0 then return false, "dead" end
     if hrp.Position.Y < -100 then return false, "too_low" end
     if IsInFriendlyPvp(plr) then return false, "friendly_pvp" end
-    if IsInSafeZone(plr) and not (plr == CurrentTarget and Stay.Combat.Engaged
-        and Stay.Combat.Player == plr and Stay.Combat.Character == char
-        and Stay.Combat.OwnCharacter == LocalPlayer.Character) then return false, "safe_zone" end
+    if _FZ.IsInSafeZone(plr) and not (plr == _FZ.CurrentTarget and _FZ.Stay.Combat.Engaged
+        and _FZ.Stay.Combat.Player == plr and _FZ.Stay.Combat.Character == char
+        and _FZ.Stay.Combat.OwnCharacter == LocalPlayer.Character) then return false, "safe_zone" end
     if IsPVPDisabled(plr) then return false, "pvp_disabled" end
     local myTeam = LocalPlayer.Team
     local tgTeam = plr.Team
@@ -679,7 +680,7 @@ local function EvaluateTarget(plr)
     local myLv = GetLevel(LocalPlayer)
     local tgLv = GetLevel(plr)
     if myLv and tgLv and math.abs(myLv - tgLv) > 700 then return false, "level_gap" end
-    local myHRP = GetHRP(LocalPlayer)
+    local myHRP = _FZ.GetHRP(LocalPlayer)
     if not myHRP then return false, "no_local_hrp" end
     if (hrp.Position - myHRP.Position).Magnitude > 30000 then return false, "too_far" end
     return true, nil
@@ -726,15 +727,15 @@ do
 end
 
 local function GetNearestTarget()
-    local myHRP = GetHRP(LocalPlayer)
+    local myHRP = _FZ.GetHRP(LocalPlayer)
     if not myHRP then return nil, math.huge end
     local best, bestDist = nil, math.huge
     local now = tick()
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if TempSkipUntil[plr] and now >= TempSkipUntil[plr] then
-            TempSkipUntil[plr] = nil
+    for _, plr in ipairs(_FZ.Players:GetPlayers()) do
+        if _FZ.TempSkipUntil[plr] and now >= _FZ.TempSkipUntil[plr] then
+            _FZ.TempSkipUntil[plr] = nil
         end
-        if not TempSkipUntil[plr] and not LockGuard.IsLockedOut(plr) then
+        if not _FZ.TempSkipUntil[plr] and not LockGuard.IsLockedOut(plr) then
             local ok = select(1, EvaluateTarget(plr))
             if ok then
                 local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
@@ -750,24 +751,24 @@ local function GetNearestTarget()
 end
 
 local function UpdateAimTarget()
-    local cam = Workspace.CurrentCamera
-    Aim.CamPos = cam and cam.CFrame.Position or nil
-    local root = CurrentTargetRoot
+    local cam = _FZ.Workspace.CurrentCamera
+    _FZ.Aim.CamPos = cam and cam.CFrame.Position or nil
+    local root = _FZ.CurrentTargetRoot
     if root and root.Parent then
-        Aim.Part = root
-        Aim.Pos = root.CFrame
-        Aim.Position = root.Position
+        _FZ.Aim.Part = root
+        _FZ.Aim.Pos = root.CFrame
+        _FZ.Aim.Position = root.Position
     else
-        Aim.Part = nil
-        Aim.Pos = nil
-        Aim.Position = nil
+        _FZ.Aim.Part = nil
+        _FZ.Aim.Pos = nil
+        _FZ.Aim.Position = nil
     end
 end
 
 local function InstallMouseModuleHook()
-    if Aim.MouseHookInstalled then return true end
+    if _FZ.Aim.MouseHookInstalled then return true end
     if type(getrawmetatable) ~= "function" or type(setreadonly) ~= "function" then return false end
-    local mod = ReplicatedStorage:FindFirstChild("Mouse")
+    local mod = _FZ.ReplicatedStorage:FindFirstChild("Mouse")
     if not mod then return false end
     local okRequire, mouseMod = pcall(require, mod)
     if not okRequire or type(mouseMod) ~= "table" then return false end
@@ -782,9 +783,9 @@ local function InstallMouseModuleHook()
         rawset(mouseMod, "Hit", nil)
         rawset(mouseMod, "Target", nil)
         mt.__index = function(self, key)
-            if Aim.Position then
-                if key == "Hit" then return Aim.Pos or CFrame.new(Aim.Position) end
-                if key == "Target" and Aim.Part then return Aim.Part end
+            if _FZ.Aim.Position then
+                if key == "Hit" then return _FZ.Aim.Pos or CFrame.new(_FZ.Aim.Position) end
+                if key == "Target" and _FZ.Aim.Part then return _FZ.Aim.Part end
             end
             local value = rawget(self, key)
             if value ~= nil then return value end
@@ -798,19 +799,19 @@ local function InstallMouseModuleHook()
             end
         end
         setreadonly(mt, true)
-        Aim.MouseMod = mouseMod
-        Aim.MouseStore = store
-        Aim.MouseMT = mt
-        Aim.MouseHookInstalled = true
+        _FZ.Aim.MouseMod = mouseMod
+        _FZ.Aim.MouseStore = store
+        _FZ.Aim.MouseMT = mt
+        _FZ.Aim.MouseHookInstalled = true
     end)
     return ok
 end
 
 local function InstallGameMouseHook()
-    if Aim.GameHookReady then return true end
-    if Aim.GameHookFailed then return false end
+    if _FZ.Aim.GameHookReady then return true end
+    if _FZ.Aim.GameHookFailed then return false end
     if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" then
-        Aim.GameHookFailed = true
+        _FZ.Aim.GameHookFailed = true
         return false
     end
     local mouse = LocalPlayer:GetMouse()
@@ -818,13 +819,13 @@ local function InstallGameMouseHook()
     local ok = pcall(function()
         local oldIndex
         oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-            if self == mouse and Aim.Position and type(key) == "string"
+            if self == mouse and _FZ.Aim.Position and type(key) == "string"
                 and not (type(checkcaller) == "function" and checkcaller()) then
-                if key == "Hit" then return Aim.Pos or CFrame.new(Aim.Position) end
-                if key == "Target" then return Aim.Part end
-                local camPos = Aim.CamPos
+                if key == "Hit" then return _FZ.Aim.Pos or CFrame.new(_FZ.Aim.Position) end
+                if key == "Target" then return _FZ.Aim.Part end
+                local camPos = _FZ.Aim.CamPos
                 if camPos then
-                    local dir = Aim.Position - camPos
+                    local dir = _FZ.Aim.Position - camPos
                     if dir.Magnitude > 0.01 then
                         if key == "UnitRay" then return Ray.new(camPos, dir.Unit) end
                         if key == "Origin" then return CFrame.new(camPos) end
@@ -834,26 +835,26 @@ local function InstallGameMouseHook()
             end
             return oldIndex(self, key)
         end))
-        Aim.MouseGame = mouse
-        Aim.GameHookReady = true
+        _FZ.Aim.MouseGame = mouse
+        _FZ.Aim.GameHookReady = true
     end)
-    if not ok then Aim.GameHookFailed = true end
-    return Aim.GameHookReady == true
+    if not ok then _FZ.Aim.GameHookFailed = true end
+    return _FZ.Aim.GameHookReady == true
 end
 
 local AimHookThreadRunning = false
 local function InstallAimHooks()
-    SafeCall(InstallGameMouseHook)
-    if Aim.MouseHookInstalled then return end
-    if (Aim.ModuleTries or 0) >= 8 then return end
-    Aim.ModuleTries = (Aim.ModuleTries or 0) + 1
-    if select(2, SafeCall(InstallMouseModuleHook)) == true or Aim.MouseHookInstalled then return end
+    _FZ.SafeCall(InstallGameMouseHook)
+    if _FZ.Aim.MouseHookInstalled then return end
+    if (_FZ.Aim.ModuleTries or 0) >= 8 then return end
+    _FZ.Aim.ModuleTries = (_FZ.Aim.ModuleTries or 0) + 1
+    if select(2, _FZ.SafeCall(InstallMouseModuleHook)) == true or _FZ.Aim.MouseHookInstalled then return end
     if AimHookThreadRunning then return end
     AimHookThreadRunning = true
     task.spawn(function()
         local deadline = tick() + 10
-        while tick() < deadline and not Aim.MouseHookInstalled and (Aim.ModuleTries or 0) < 8 do
-            Aim.ModuleTries = (Aim.ModuleTries or 0) + 1
+        while tick() < deadline and not _FZ.Aim.MouseHookInstalled and (_FZ.Aim.ModuleTries or 0) < 8 do
+            _FZ.Aim.ModuleTries = (_FZ.Aim.ModuleTries or 0) + 1
             pcall(InstallMouseModuleHook)
             task.wait(1)
         end
@@ -861,7 +862,7 @@ local function InstallAimHooks()
     end)
 end
 
-RunService.RenderStepped:Connect(UpdateAimTarget)
+_FZ.RunService.RenderStepped:Connect(UpdateAimTarget)
 
 
 local Frozy = {
@@ -877,9 +878,9 @@ local Frozy = {
 }
 
 local function StopTween()
-    if ActiveTween then
-        ActiveTween:Cancel()
-        ActiveTween = nil
+    if _FZ.ActiveTween then
+        _FZ.ActiveTween:Cancel()
+        _FZ.ActiveTween = nil
     end
 end
 
@@ -937,7 +938,7 @@ local function NoclipStart()
     Noclip.Saved = {}
     local char = LocalPlayer.Character
     if char then NoclipBind(char) end
-    Noclip.Conn = RunService.Stepped:Connect(function()
+    Noclip.Conn = _FZ.RunService.Stepped:Connect(function()
         local current = LocalPlayer.Character
         if not current then return end
         if current ~= Noclip.Char then
@@ -1000,7 +1001,7 @@ function Frozy:SnapRange()
     return self:IsV4() and 100 or self.SnapDist
 end
 function Frozy:ApplyWaterWalk(on)
-    local map = Workspace:FindFirstChild("Map")
+    local map = _FZ.Workspace:FindFirstChild("Map")
     local plane = map and map:FindFirstChild("WaterBase-Plane")
     if not plane or not plane:IsA("BasePart") then plane = nil end
     if self.WalkPlane and (self.WalkPlane ~= plane or not on) then
@@ -1022,7 +1023,7 @@ end
 
 task.spawn(function()
     while true do
-        SafeCall(Frozy.ApplyWaterWalk, Frozy, Settings.WaterWalk)
+        _FZ.SafeCall(Frozy.ApplyWaterWalk, Frozy, Settings.WaterWalk)
         task.wait(0.2)
     end
 end)
@@ -1031,7 +1032,7 @@ end)
 function Frozy:WaterSurface()
     if self.WaterCheckedAt and tick() - self.WaterCheckedAt < 1 then return self.WaterY, self.WaterPlane end
     self.WaterCheckedAt = tick()
-    local map = Workspace:FindFirstChild("Map")
+    local map = _FZ.Workspace:FindFirstChild("Map")
     local plane = map and map:FindFirstChild("WaterBase-Plane")
     self.WaterPlane = plane and plane:IsA("BasePart") and plane or nil
     self.WaterY = self.WaterPlane and self.WaterPlane.Position.Y + self.WaterPlane.Size.Y * 0.5 or nil
@@ -1050,13 +1051,13 @@ function Frozy:WaterFloor(pos)
         self.WaterParams.IgnoreWater = false
     end
     local excluded = {}
-    for _, obj in pairs({ LocalPlayer.Character, Workspace:FindFirstChild("Characters"),
-        Workspace.CurrentCamera, Workspace:FindFirstChild("_WorldOrigin") }) do
+    for _, obj in pairs({ LocalPlayer.Character, _FZ.Workspace:FindFirstChild("Characters"),
+        _FZ.Workspace.CurrentCamera, _FZ.Workspace:FindFirstChild("_WorldOrigin") }) do
         excluded[#excluded + 1] = obj
     end
     self.WaterParams.FilterDescendantsInstances = excluded
     local top = math.max(pos.Y, surface or pos.Y) + 32
-    local hit = Workspace:Raycast(Vector3.new(pos.X, top, pos.Z), Vector3.new(0, -160, 0), self.WaterParams)
+    local hit = _FZ.Workspace:Raycast(Vector3.new(pos.X, top, pos.Z), Vector3.new(0, -160, 0), self.WaterParams)
     local floor
     if hit and (hit.Material == Enum.Material.Water or hit.Instance == plane) then floor = hit.Position.Y + 12 end
     self.WaterSample = { At = tick(), Pos = Vector3.new(pos.X, 0, pos.Z), Floor = floor }
@@ -1073,17 +1074,17 @@ function Frozy:SafeGoal(cf, cruise)
 end
 
 local function MoveTo(cf, speed)
-    local hrp = GetHRP(LocalPlayer)
-    local hum = GetHumanoid(LocalPlayer)
+    local hrp = _FZ.GetHRP(LocalPlayer)
+    local hum = _FZ.GetHumanoid(LocalPlayer)
     if not hrp or not hum then return end
     speed = math.max(tonumber(speed) or Frozy:Speed(), 1)
     cf = Frozy:SafeGoal(cf, (cf.Position - hrp.Position).Magnitude > Frozy:SnapRange())
-    if ActiveTween and ActiveTween.PlaybackState == Enum.PlaybackState.Playing
+    if _FZ.ActiveTween and _FZ.ActiveTween.PlaybackState == Enum.PlaybackState.Playing
         and Frozy.ActiveTweenSpeed == speed
         and TweenTargetPos and (cf.Position - TweenTargetPos).Magnitude <= Frozy.TweenRefreshDist then
         return
     end
-    if ActiveTween and ActiveTween.PlaybackState == Enum.PlaybackState.Playing
+    if _FZ.ActiveTween and _FZ.ActiveTween.PlaybackState == Enum.PlaybackState.Playing
         and Frozy.ActiveTweenSpeed == speed and tick() - (Frozy.LastTweenAt or 0) < 0.08 then
         return
     end
@@ -1094,7 +1095,7 @@ local function MoveTo(cf, speed)
     local distance = (cf.Position - hrp.Position).Magnitude
     StopTween()
     local tween = Frozy.Tween:Create(hrp, TweenInfo.new(distance / speed, Enum.EasingStyle.Linear), { CFrame = cf })
-    ActiveTween = tween
+    _FZ.ActiveTween = tween
     TweenTargetPos = cf.Position
     Frozy.ActiveTweenSpeed = speed
     NoclipStart()
@@ -1103,42 +1104,42 @@ end
 
 local function RandomOffset()
     local now = tick()
-    if now >= NextOffsetRefresh then
-        OffsetAngle = Random:NextNumber(0, math.pi * 2)
-        NextOffsetRefresh = now + Frozy.OffsetRefresh
+    if now >= _FZ.NextOffsetRefresh then
+        _FZ.OffsetAngle = Random:NextNumber(0, math.pi * 2)
+        _FZ.NextOffsetRefresh = now + Frozy.OffsetRefresh
     end
-    return Vector3.new(math.cos(OffsetAngle) * Frozy.OffsetRadius, 0, math.sin(OffsetAngle) * Frozy.OffsetRadius)
+    return Vector3.new(math.cos(_FZ.OffsetAngle) * Frozy.OffsetRadius, 0, math.sin(_FZ.OffsetAngle) * Frozy.OffsetRadius)
 end
 
 local HopActive
 local ClearFlightComponents
 
 local function ChaseStep()
-    local myHRP = GetHRP(LocalPlayer)
-    local myHum = GetHumanoid(LocalPlayer)
+    local myHRP = _FZ.GetHRP(LocalPlayer)
+    local myHum = _FZ.GetHumanoid(LocalPlayer)
     if not myHRP or not myHum or myHum.Health <= 0 then
         StopTween()
         NoclipStop()
         return
     end
 
-    local targetRoot = CurrentTarget
-        and CurrentTarget.Character
-        and CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
+    local targetRoot = _FZ.CurrentTarget
+        and _FZ.CurrentTarget.Character
+        and _FZ.CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
     if not targetRoot then
-        targetRoot = CurrentTargetRoot
+        targetRoot = _FZ.CurrentTargetRoot
     end
     if not targetRoot or not targetRoot.Parent then
         StopTween()
         NoclipStop()
-        ChaseSample = nil
+        _FZ.ChaseSample = nil
         return
     end
-    CurrentTargetRoot = targetRoot
-    Aim.Part = targetRoot
-    Aim.Pos = targetRoot.CFrame
+    _FZ.CurrentTargetRoot = targetRoot
+    _FZ.Aim.Part = targetRoot
+    _FZ.Aim.Pos = targetRoot.CFrame
 
-    if FleeActive or HopActive() then
+    if _FZ.FleeActive or HopActive() then
         StopTween()
         NoclipStop()
         return
@@ -1147,60 +1148,60 @@ local function ChaseStep()
     local targetPos = targetRoot.Position
     local vel = Vector3.zero
     local now = tick()
-    if ChaseSample then
-        local dt = now - ChaseSample.t
-        if dt > 0 and dt < 1 and (targetPos - ChaseSample.pos).Magnitude <= Frozy.MaxSampleJump then
-            vel = (targetPos - ChaseSample.pos) / dt
+    if _FZ.ChaseSample then
+        local dt = now - _FZ.ChaseSample.t
+        if dt > 0 and dt < 1 and (targetPos - _FZ.ChaseSample.pos).Magnitude <= Frozy.MaxSampleJump then
+            vel = (targetPos - _FZ.ChaseSample.pos) / dt
         end
     end
-    if not ChaseSample or now - ChaseSample.t >= Frozy.SampleInterval then
-        ChaseSample = { pos = targetPos, t = now }
+    if not _FZ.ChaseSample or now - _FZ.ChaseSample.t >= Frozy.SampleInterval then
+        _FZ.ChaseSample = { pos = targetPos, t = now }
     end
 
     MoveTo(targetRoot.CFrame + vel * Frozy.PredictLead + RandomOffset(), Frozy:Speed())
 end
 
 local function StartChase()
-    if ChaseActive then return end
-    ChaseActive = true
-    ChaseConnection = RunService.Stepped:Connect(function()
-        if not Settings.AutoBounty or not ChaseActive then return end
-        SafeCall(ChaseStep)
+    if _FZ.ChaseActive then return end
+    _FZ.ChaseActive = true
+    _FZ.ChaseConnection = _FZ.RunService.Stepped:Connect(function()
+        if not Settings.AutoBounty or not _FZ.ChaseActive then return end
+        _FZ.SafeCall(ChaseStep)
     end)
 end
 
 local function StopChase()
-    ChaseActive = false
-    if ChaseConnection then
-        ChaseConnection:Disconnect()
-        ChaseConnection = nil
+    _FZ.ChaseActive = false
+    if _FZ.ChaseConnection then
+        _FZ.ChaseConnection:Disconnect()
+        _FZ.ChaseConnection = nil
     end
     StopTween()
     NoclipStop()
     SetCollide()
-    ChaseSample = nil
+    _FZ.ChaseSample = nil
 end
 
 local function ResetTarget()
-    Stay.Combat = {}
-    CurrentTarget = nil
-    CurrentTargetRoot = nil
+    _FZ.Stay.Combat = {}
+    _FZ.CurrentTarget = nil
+    _FZ.CurrentTargetRoot = nil
     UpdateAimTarget()
-    ChaseSample = nil
+    _FZ.ChaseSample = nil
     StopTween()
-    TargetLostTime = tick()
+    _FZ.TargetLostTime = tick()
 end
 local function SetTarget(plr)
     if not plr or LockGuard.IsBlacklisted(plr) then return false end
     LockGuard.RegisterLock(plr)
-    CurrentTarget = plr
-    Stay.Combat = {}
-    Stay:UpdateEngagement(plr)
-    CurrentTargetRoot = plr and plr.Character
+    _FZ.CurrentTarget = plr
+    _FZ.Stay.Combat = {}
+    _FZ.Stay:UpdateEngagement(plr)
+    _FZ.CurrentTargetRoot = plr and plr.Character
         and plr.Character:FindFirstChild("HumanoidRootPart") or nil
-    ChaseSample = nil
-    TargetInvalidSince = nil
-    TargetLockStart = tick()
+    _FZ.ChaseSample = nil
+    _FZ.TargetInvalidSince = nil
+    _FZ.TargetLockStart = tick()
     StopTween()
     return true
 end
@@ -1276,7 +1277,7 @@ local function SetupFlightComponents(hrp)
     vf.Name = "AutoBounty_AntiGravity"
     vf.ApplyAtCenterOfMass = true
     vf.Attachment0 = att
-    vf.Force = Vector3.new(0, totalMass * Workspace.Gravity, 0)
+    vf.Force = Vector3.new(0, totalMass * _FZ.Workspace.Gravity, 0)
     vf.Parent = hrp
     Flight.Force = vf
 end
@@ -1600,8 +1601,8 @@ local function CreateInfoPanel(forcedParent)
         return col
     end
 
-    MakeColumn(1, T("Bounty"))
-    MakeColumn(2, T("Runtime"))
+    MakeColumn(1, _FZ.T("Bounty"))
+    MakeColumn(2, _FZ.T("Runtime"))
 
     for i = 1, PANEL_COLUMNS - 1 do
         local divider = Instance.new("Frame")
@@ -1646,11 +1647,11 @@ task.spawn(function()
                 if not InfoLabels then return end
             end
             local current = GetMyBounty()
-            SetLabelText(InfoLabels[T("Bounty")], current and FormatNumber(current) or "-")
-            SetLabelText(InfoLabels[T("Runtime")], FormatRunTime(GetRunTime()))
+            SetLabelText(InfoLabels[_FZ.T("Bounty")], current and FormatNumber(current) or "-")
+            SetLabelText(InfoLabels[_FZ.T("Runtime")], FormatRunTime(GetRunTime()))
         end)
         if not ok then
-            LastCaughtError = T("Info panel update error")
+            _FZ.LastCaughtError = _FZ.T("Info panel update error")
         end
     end
 end)
@@ -1947,7 +1948,7 @@ do
         while true do
             task.wait(1)
             pcall(function()
-                if CurrentTarget then session.LastTarget = CurrentTarget.Name; session.LastTargetId = CurrentTarget.UserId end
+                if _FZ.CurrentTarget then session.LastTarget = _FZ.CurrentTarget.Name; session.LastTargetId = _FZ.CurrentTarget.UserId end
                 local current = ReadBounty()
                 if not current then return end
                 if last and current > last then
@@ -2004,7 +2005,7 @@ local function FetchPublicServers()
 end
 
 local function FetchServerList(timeout)
-    local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+    local browser = _FZ.ReplicatedStorage:FindFirstChild("__ServerBrowser")
     if not browser then return FetchPublicServers() end
     local servers = {}
     local deadline = tick() + (timeout or 25)
@@ -2077,7 +2078,7 @@ end
 local function MatchRegion(info)
     if not info then return false end
     local want = tostring(Settings.ServerRegion or "")
-    if want == "" or want == T("Random") or want == "Random" then return true end
+    if want == "" or want == _FZ.T("Random") or want == "Random" then return true end
     return tostring(info.Region or ""):lower():find(want:lower(), 1, true) ~= nil
 end
 
@@ -2147,15 +2148,15 @@ local HopAscendThread = nil
 local function StartHopAscend()
     if HopAscendThread then return end
     if not HopPrepStartY then
-        local hrp0 = GetHRP(LocalPlayer)
+        local hrp0 = _FZ.GetHRP(LocalPlayer)
         HopPrepStartY = hrp0 and hrp0.Position.Y or 0
     end
     HopAscendThread = task.spawn(function()
         while HopActive() do
-            local hrp = GetHRP(LocalPlayer)
+            local hrp = _FZ.GetHRP(LocalPlayer)
             if hrp then
                 if hrp.Position.Y - HopPrepStartY < 1500 then
-                    SafeCall(FleeUpLogic)
+                    _FZ.SafeCall(FleeUpLogic)
                 else
                     FlyStop()
                 end
@@ -2232,7 +2233,7 @@ local function BeginHopMatch()
             return
         end
 
-        if CurrentTarget and not Stay.Armed and not ManualHop.Active then
+        if _FZ.CurrentTarget and not _FZ.Stay.Armed and not ManualHop.Active then
             -- a target appeared: cancel the hop instead of staying stuck in "matching"
             giveUp(3)
             return
@@ -2242,7 +2243,7 @@ local function BeginHopMatch()
         HopToast(string.format("Teleporting: %s, %s players", tostring(target.Region), tostring(target.Count)))
         pcall(HUD.QueueAutoReExecute)
         pcall(Webhook.Notify, "hop", target)
-        local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+        local browser = _FZ.ReplicatedStorage:FindFirstChild("__ServerBrowser")
         local sent, timedOut = false, false
         if browser and not target.Public then
             local ok, _, to = InvokeTimeout(browser, 8, "teleport", target.Job)
@@ -2336,7 +2337,7 @@ task.spawn(function()
             end
             if not RiskBlocksHop() then
                 HopInterruptedByDanger = false
-                if CurrentTarget and not Stay.Armed and not ManualHop.Active then
+                if _FZ.CurrentTarget and not _FZ.Stay.Armed and not ManualHop.Active then
                     HopPhase = "idle"
                 elseif Settings.AutoBounty or ManualHop.Active then
                     HopPhase = "waiting"
@@ -2353,20 +2354,20 @@ end)
 
 do
     local function ArmForcedHop()
-        Stay.Armed = true
-        if CurrentTarget then ResetTarget() end
+        _FZ.Stay.Armed = true
+        if _FZ.CurrentTarget then ResetTarget() end
     end
 
     task.spawn(function()
         while true do
             task.wait(0.5)
-            if Stay:Reached() then
-                if not Stay.Armed then ArmForcedHop() end
+            if _FZ.Stay:Reached() then
+                if not _FZ.Stay.Armed then ArmForcedHop() end
                 if not HopActive() and tick() >= HopCooldownUntil then
                     DoServerHop()
                 end
-            elseif Stay.Armed then
-                Stay.Armed = false
+            elseif _FZ.Stay.Armed then
+                _FZ.Stay.Armed = false
             end
         end
     end)
@@ -2382,11 +2383,11 @@ do
         DeathCount += 1
         if DeathCount < DEATH_HOP_LIMIT then return end
         DeathCount = 0
-        SafeCall(DoServerHop)
+        _FZ.SafeCall(DoServerHop)
     end
 
     local function BindDeathHop()
-        local hum = GetHumanoid(LocalPlayer)
+        local hum = _FZ.GetHumanoid(LocalPlayer)
         if not hum or hum == DeathBound then return end
         DeathBound = hum
         hum.Died:Connect(OnDeath)
@@ -2403,7 +2404,7 @@ do
     task.spawn(function()
         while true do
             task.wait(0.5)
-            if GetHumanoid(LocalPlayer) ~= DeathBound then BindDeathHop() end
+            if _FZ.GetHumanoid(LocalPlayer) ~= DeathBound then BindDeathHop() end
         end
     end)
 end
@@ -2412,7 +2413,7 @@ task.spawn(function()
     while true do
         task.wait(1)
         if Settings.AutoEnablePVP then
-            pcall(function() CommF:InvokeServer("EnablePvp") end)
+            pcall(function() _FZ.CommF:InvokeServer("EnablePvp") end)
         end
     end
 end)
@@ -2423,7 +2424,7 @@ task.spawn(function()
         if Settings.AutoHaki then
             local char = LocalPlayer.Character
             if char and not char:FindFirstChild("HasBuso") then
-                pcall(function() CommF:InvokeServer("Buso") end)
+                pcall(function() _FZ.CommF:InvokeServer("Buso") end)
             end
         end
     end
@@ -2457,9 +2458,9 @@ end
 
 local function KenPressKey()
     local code = Enum.KeyCode.E
-    VirtualInputManager:SendKeyEvent(true, code, false, game)
+    _FZ.VirtualInputManager:SendKeyEvent(true, code, false, game)
     task.wait(0.1)
-    VirtualInputManager:SendKeyEvent(false, code, false, game)
+    _FZ.VirtualInputManager:SendKeyEvent(false, code, false, game)
 end
 
 local KenNextAt, KenFailCount, KenPendingAt, KenLockUntil = 0, 0, 0, 0
@@ -2468,7 +2469,7 @@ local KenStatus = nil
 
 local function BindKenDisable()
     if KenDisableBound then return end
-    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local remotes = _FZ.ReplicatedStorage:FindFirstChild("Remotes")
     local disable = remotes and remotes:FindFirstChild("DisableKen")
     if not disable then return end
     KenDisableBound = true
@@ -2537,7 +2538,7 @@ task.spawn(function()
         task.wait(2)
         local team = LocalPlayer.Team
         if not team or team.Name ~= Settings.SelectTeam then
-            ApplyTeam(Settings.SelectTeam)
+            _FZ.ApplyTeam(Settings.SelectTeam)
         end
     end
 end)
@@ -2554,25 +2555,25 @@ local function ConsiderEnemy(hrp, myPos, best, myHRP)
 end
 
 local function GetNearestEnemyDistance(limit)
-    local myHRP = GetHRP(LocalPlayer)
+    local myHRP = _FZ.GetHRP(LocalPlayer)
     if not myHRP then return nil end
     local myPos = myHRP.Position
     local best = nil
-    if CurrentTarget and CurrentTarget ~= LocalPlayer then
-        best = ConsiderEnemy(GetHRP(CurrentTarget), myPos, best, myHRP)
+    if _FZ.CurrentTarget and _FZ.CurrentTarget ~= LocalPlayer then
+        best = ConsiderEnemy(_FZ.GetHRP(_FZ.CurrentTarget), myPos, best, myHRP)
     end
     if not best or not limit or best > limit then
-        for _, plr in ipairs(Players:GetPlayers()) do
+        for _, plr in ipairs(_FZ.Players:GetPlayers()) do
             if plr ~= LocalPlayer then
-                local hum = GetHumanoid(plr)
+                local hum = _FZ.GetHumanoid(plr)
                 if hum and hum.Health > 0 then
-                    best = ConsiderEnemy(GetHRP(plr), myPos, best, myHRP)
+                    best = ConsiderEnemy(_FZ.GetHRP(plr), myPos, best, myHRP)
                 end
             end
         end
     end
     if best and limit and best <= limit then return best end
-    local enemies = Workspace:FindFirstChild("Enemies")
+    local enemies = _FZ.Workspace:FindFirstChild("Enemies")
     if enemies then
         for _, model in ipairs(enemies:GetChildren()) do
             local hum = model:FindFirstChildOfClass("Humanoid")
@@ -2598,9 +2599,9 @@ end
 local function V3Wanted()
     local char = LocalPlayer.Character
     if char and char:GetAttribute("InCombat") == true then return true end
-    local myHRP = GetHRP(LocalPlayer)
-    if myHRP and CurrentTarget and CurrentTarget ~= LocalPlayer then
-        local targetHRP = GetHRP(CurrentTarget)
+    local myHRP = _FZ.GetHRP(LocalPlayer)
+    if myHRP and _FZ.CurrentTarget and _FZ.CurrentTarget ~= LocalPlayer then
+        local targetHRP = _FZ.GetHRP(_FZ.CurrentTarget)
         if targetHRP and (targetHRP.Position - myHRP.Position).Magnitude <= AUTO_V3_RANGE then
             return true
         end
@@ -2613,17 +2614,17 @@ local V3NextAt = 0
 
 local function V3Step()
     if not Settings.AutoV3 then return "off" end
-    if not GetHRP(LocalPlayer) then return "no_char" end
+    if not _FZ.GetHRP(LocalPlayer) then return "no_char" end
     if not V3Ready() then return "busy" end
     if tick() < V3NextAt then return "wait" end
     if not V3Wanted() then return "no_enemy" end
-    pcall(function() CommE:FireServer("ActivateAbility") end)
+    pcall(function() _FZ.CommE:FireServer("ActivateAbility") end)
     V3NextAt = tick() + AUTO_V3_COOLDOWN
     return "fired"
 end
 
 task.spawn(function()
-    while not GetHRP(LocalPlayer) do
+    while not _FZ.GetHRP(LocalPlayer) do
         task.wait(0.5)
     end
     while true do
@@ -2673,21 +2674,21 @@ local function SoruTo(targetPosition)
     local startCFrame = hrp.CFrame
     local finalCFrame = Frozy:SafeGoal((startCFrame - startCFrame.Position) + targetPosition + Vector3.new(0, hrp.Size.Y * 1.5, 0), false)
     pcall(function()
-        CommE:FireServer("Soru", startCFrame, finalCFrame, workspace:GetServerTimeNow(), math.random(1, 999999999))
+        _FZ.CommE:FireServer("Soru", startCFrame, finalCFrame, workspace:GetServerTimeNow(), math.random(1, 999999999))
     end)
     return true
 end
 
 local function SoruToTarget()
-    if tick() - SoruLastTime < 10 then return end
-    local targetRoot = CurrentTargetRoot
-    local myRoot = GetHRP(LocalPlayer)
+    if tick() - _FZ.SoruLastTime < 10 then return end
+    local targetRoot = _FZ.CurrentTargetRoot
+    local myRoot = _FZ.GetHRP(LocalPlayer)
     if not targetRoot or not targetRoot.Parent or not myRoot then return end
     local distance = (targetRoot.Position - myRoot.Position).Magnitude
     if distance > 900 then return end
     local targetPos = (targetRoot.CFrame * CFrame.new(0, 0, 3)).Position
     if SoruTo(targetPos) then
-        SoruLastTime = tick()
+        _FZ.SoruLastTime = tick()
     end
 end
 
@@ -2695,7 +2696,7 @@ task.spawn(function()
     while true do
         task.wait(1)
         if Settings.AutoSoru and Settings.AutoBounty then
-            SafeCall(SoruToTarget)
+            _FZ.SafeCall(SoruToTarget)
         end
     end
 end)
@@ -2708,14 +2709,14 @@ do
     local FleeStartY = nil
 
     local function PlayersWithinRange(range)
-        local myHRP = GetHRP(LocalPlayer)
+        local myHRP = _FZ.GetHRP(LocalPlayer)
         if not myHRP then return 0 end
         local myPos = myHRP.Position
         local count = 0
-        for _, plr in ipairs(Players:GetPlayers()) do
+        for _, plr in ipairs(_FZ.Players:GetPlayers()) do
             if plr ~= LocalPlayer then
-                local hum = GetHumanoid(plr)
-                local hrp = GetHRP(plr)
+                local hum = _FZ.GetHumanoid(plr)
+                local hrp = _FZ.GetHRP(plr)
                 if hum and hrp and hum.Health > 0
                     and (hrp.Position - myPos).Magnitude <= range then
                     count = count + 1
@@ -2726,7 +2727,7 @@ do
     end
 
     local function ClearFleeState()
-        FleeActive = false
+        _FZ.FleeActive = false
         FleeReturnPos = nil
         FleeStartY = nil
     end
@@ -2742,14 +2743,14 @@ do
         while true do
             task.wait(0.1)
             if not Settings.AutoFlee or not Settings.AutoBounty then
-                if FleeActive then StopFleeFly() end
+                if _FZ.FleeActive then StopFleeFly() end
                 ClearFleeState()
                 continue
             end
-            local hum = GetHumanoid(LocalPlayer)
-            local hrp = GetHRP(LocalPlayer)
+            local hum = _FZ.GetHumanoid(LocalPlayer)
+            local hrp = _FZ.GetHRP(LocalPlayer)
             if not hum or hum.Health <= 0 then
-                if FleeActive then StopFleeFly() end
+                if _FZ.FleeActive then StopFleeFly() end
                 ClearFleeState()
                 continue
             end
@@ -2757,19 +2758,19 @@ do
 
             local hpPercent = (hum.Health / hum.MaxHealth) * 100
             if hpPercent <= Settings.AutoFleeHP then
-                if not FleeActive then
-                    FleeActive = true
+                if not _FZ.FleeActive then
+                    _FZ.FleeActive = true
                     FleeReturnPos = hrp.CFrame
                     FleeStartY = hrp.Position.Y
                     StopTween()
                 end
                 local climbed = hrp.Position.Y - (FleeStartY or hrp.Position.Y)
                 if climbed < FLEE_ASCEND or PlayersWithinRange(FLEE_PLAYER_RANGE) > 0 then
-                    SafeCall(FleeUpLogic)
+                    _FZ.SafeCall(FleeUpLogic)
                 else
                     FlyStop()
                 end
-            elseif FleeActive then
+            elseif _FZ.FleeActive then
                 StopFleeFly()
                 local returnPos = FleeReturnPos
                 ClearFleeState()
@@ -2874,9 +2875,9 @@ end
 local function SendSkillKey(key, hold)
     local okCode, code = pcall(function() return Enum.KeyCode[string.upper(tostring(key))] end)
     if not okCode or not code then return false end
-    VirtualInputManager:SendKeyEvent(true, code, false, game)
+    _FZ.VirtualInputManager:SendKeyEvent(true, code, false, game)
     task.wait(math.clamp(tonumber(hold) or DEFAULT_SKILL_HOLD, 0.1, 1))
-    VirtualInputManager:SendKeyEvent(false, code, false, game)
+    _FZ.VirtualInputManager:SendKeyEvent(false, code, false, game)
     return true
 end
 
@@ -2885,21 +2886,21 @@ local LastSkillCastTime = 0
 
 local function CastSkill(weaponTip, key, tool)
     if not Settings.AutoBounty or not table.find(SkillList(weaponTip), key) then return false end
-    local root = CurrentTargetRoot
+    local root = _FZ.CurrentTargetRoot
     if not root or not root.Parent then return false end
     local hold = HoldTime(weaponTip, key)
     SkillCastToken += 1
     local token = SkillCastToken
     LastSkillCastTime = tick()
-    LockWeapon("skill", hold + 0.12)
-    Aim.Part = root
-    Aim.Pos = root.CFrame
+    _FZ.LockWeapon("skill", hold + 0.12)
+    _FZ.Aim.Part = root
+    _FZ.Aim.Pos = root.CFrame
     InstallAimHooks()
     local ok = SendSkillKey(key, hold)
     task.delay(0.35, function()
         if SkillCastToken == token then
-            Aim.Pos = nil
-            Aim.Part = nil
+            _FZ.Aim.Pos = nil
+            _FZ.Aim.Part = nil
         end
     end)
     return ok
@@ -2911,7 +2912,7 @@ local function NextSkillTip()
     for _ = 1, #SkillRotation.Order do
         SkillRotation.Index = SkillRotation.Index % #SkillRotation.Order + 1
         local tip = SkillRotation.Order[SkillRotation.Index]
-        if #SkillList(tip) > 0 and FindWeaponTool(tip) then
+        if #SkillList(tip) > 0 and _FZ.FindWeaponTool(tip) then
             return tip
         end
     end
@@ -2919,19 +2920,19 @@ local function NextSkillTip()
 end
 
 local function AutoSkillStep()
-    local root = CurrentTargetRoot
-    local myRoot = GetHRP(LocalPlayer)
+    local root = _FZ.CurrentTargetRoot
+    local myRoot = _FZ.GetHRP(LocalPlayer)
     if not root or not root.Parent or not myRoot then return end
     if (root.Position - myRoot.Position).Magnitude > 120 then return end
 
-    local targetPlayer = CurrentTarget
+    local targetPlayer = _FZ.CurrentTarget
     local weaponTip = NextSkillTip()
     if not weaponTip then return end
-    local tool = FindWeaponTool(weaponTip)
+    local tool = _FZ.FindWeaponTool(weaponTip)
     if not tool then return end
 
-    LockWeapon("skill-prep", 0.4)
-    if not EquipTool(tool) then return end
+    _FZ.LockWeapon("skill-prep", 0.4)
+    if not _FZ.EquipTool(tool) then return end
 
     local ready = CollectReadySkills(weaponTip, tool)
     local tries = 0
@@ -2943,18 +2944,18 @@ local function AutoSkillStep()
     if ready == "prep" or not ready or #ready == 0 then return end
 
     for _, key in ipairs(ready) do
-        if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
-            or not CurrentTargetRoot or not CurrentTargetRoot.Parent then return end
+        if not Settings.AutoBounty or _FZ.CurrentTarget ~= targetPlayer
+            or not _FZ.CurrentTargetRoot or not _FZ.CurrentTargetRoot.Parent then return end
         CastSkill(weaponTip, key, tool)
     end
 end
 
 local function StartSkillLoop()
-    if SkillLoopThread then return end
-    SkillLoopThread = task.spawn(function()
+    if _FZ.SkillLoopThread then return end
+    _FZ.SkillLoopThread = task.spawn(function()
         while true do
             if Settings.AutoBounty then
-                SafeCall(AutoSkillStep)
+                _FZ.SafeCall(AutoSkillStep)
             end
             task.wait(0.1)
         end
@@ -2964,15 +2965,15 @@ end
 task.spawn(function()
     while true do
         task.wait(0.5)
-        if Settings.AutoBounty and not IsWeaponLocked()
+        if Settings.AutoBounty and not _FZ.IsWeaponLocked()
             and (tick() - LastSkillCastTime) > 1.5 then
             local char = LocalPlayer.Character
             if char then
                 local equipped = char:FindFirstChildOfClass("Tool")
                 if not equipped or equipped.ToolTip ~= Settings.HoldWeapon then
-                    local tool = FindWeaponTool(Settings.HoldWeapon)
+                    local tool = _FZ.FindWeaponTool(Settings.HoldWeapon)
                     if tool then
-                        SafeCall(EquipTool, tool)
+                        _FZ.SafeCall(_FZ.EquipTool, tool)
                     end
                 end
             end
@@ -2987,11 +2988,11 @@ local AttackState = {
 
 task.spawn(function()
     local folders = {
-        ReplicatedStorage:FindFirstChild("Util"),
-        ReplicatedStorage:FindFirstChild("Common"),
-        ReplicatedStorage:FindFirstChild("Remotes"),
-        ReplicatedStorage:FindFirstChild("Assets"),
-        ReplicatedStorage:FindFirstChild("FX")
+        _FZ.ReplicatedStorage:FindFirstChild("Util"),
+        _FZ.ReplicatedStorage:FindFirstChild("Common"),
+        _FZ.ReplicatedStorage:FindFirstChild("Remotes"),
+        _FZ.ReplicatedStorage:FindFirstChild("Assets"),
+        _FZ.ReplicatedStorage:FindFirstChild("FX")
     }
     local function checkChild(child)
         if child:IsA("RemoteEvent") and child:GetAttribute("Id") then
@@ -3020,15 +3021,15 @@ local function AddAttackTarget(list, seen, model, myPos)
 end
 
 local function GetAttackTargets()
-    local myRoot = GetHRP(LocalPlayer)
+    local myRoot = _FZ.GetHRP(LocalPlayer)
     if not myRoot then return {} end
     local myPos = myRoot.Position
     local myChar = LocalPlayer.Character
     local targets, seen = {}, {}
-    if CurrentTargetRoot and CurrentTargetRoot.Parent then
-        AddAttackTarget(targets, seen, CurrentTarget and CurrentTarget.Character, myPos)
+    if _FZ.CurrentTargetRoot and _FZ.CurrentTargetRoot.Parent then
+        AddAttackTarget(targets, seen, _FZ.CurrentTarget and _FZ.CurrentTarget.Character, myPos)
     end
-    local enemiesFolder = Workspace:FindFirstChild("Enemies")
+    local enemiesFolder = _FZ.Workspace:FindFirstChild("Enemies")
     if enemiesFolder then
         for _, model in ipairs(enemiesFolder:GetChildren()) do
             if model ~= myChar then
@@ -3036,7 +3037,7 @@ local function GetAttackTargets()
             end
         end
     end
-    local charactersFolder = Workspace:FindFirstChild("Characters")
+    local charactersFolder = _FZ.Workspace:FindFirstChild("Characters")
     if charactersFolder then
         for _, model in ipairs(charactersFolder:GetChildren()) do
             if model ~= myChar then
@@ -3054,12 +3055,12 @@ local function PerformFastAttack()
     local targets = GetAttackTargets()
     if #targets == 0 then return end
     if not AttackState.AttackRemote then
-        local atk = Net:WaitForChild("RE/RegisterAttack", 5)
-        local hit = Net:WaitForChild("RE/RegisterHit", 5)
+        local atk = _FZ.Net:WaitForChild("RE/RegisterAttack", 5)
+        local hit = _FZ.Net:WaitForChild("RE/RegisterHit", 5)
         if not atk or not hit then return end
         AttackState.AttackRemote = atk
         AttackState.HitRemote = hit
-        AttackState.Seed = Net:FindFirstChild("seed")
+        AttackState.Seed = _FZ.Net:FindFirstChild("seed")
     end
     local mainTarget = targets[1]
     local hitList = {}
@@ -3075,7 +3076,7 @@ local function PerformFastAttack()
             local seedValue = AttackState.Seed and AttackState.Seed:InvokeServer() or 1
             local encryptedId = bit32.bxor(AttackState.FoundRemoteId + 909090, seedValue * 2)
             local rawName = "RE/RegisterHit"
-            local timestamp = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
+            local timestamp = math.floor(_FZ.Workspace:GetServerTimeNow() / 10 % 10) + 1
             local encryptedName = string.gsub(rawName, ".", function(c)
                 return string.char(bit32.bxor(string.byte(c), timestamp))
             end)
@@ -3091,7 +3092,7 @@ task.spawn(function()
             continue
         end
         local startTime = tick()
-        SafeCall(PerformFastAttack)
+        _FZ.SafeCall(PerformFastAttack)
         local elapsed = tick() - startTime
         task.wait(math.max(0.05 - elapsed, 0.001))
     end
@@ -3139,7 +3140,7 @@ task.spawn(function()
         local fruit = GetPlayerFruit()
         local remote = fruit and fruit:FindFirstChild("LeftClickRemote")
         if not remote then continue end
-        local myRoot = GetHRP(LocalPlayer)
+        local myRoot = _FZ.GetHRP(LocalPlayer)
         if not myRoot then continue end
         local myChar = LocalPlayer.Character
         local function hit(model)
@@ -3153,10 +3154,10 @@ task.spawn(function()
                 remote:FireServer(Vector3.new(dir.X, dir.Y, dir.Z), 1, true)
             end)
         end
-        for _, plr in ipairs(Players:GetPlayers()) do
+        for _, plr in ipairs(_FZ.Players:GetPlayers()) do
             if plr ~= LocalPlayer then hit(plr.Character) end
         end
-        local enemies = Workspace:FindFirstChild("Enemies")
+        local enemies = _FZ.Workspace:FindFirstChild("Enemies")
         if enemies then
             for _, npc in ipairs(enemies:GetChildren()) do hit(npc) end
         end
@@ -3193,7 +3194,7 @@ local function InitDragon()
     if Dragon.Ready then return end
     if type(debug) ~= "table" or type(debug.getupvalues) ~= "function" then return end
     local ok = pcall(function()
-        local controller = require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
+        local controller = require(_FZ.ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
         for _, value in ipairs(debug.getupvalues(controller.Attack)) do
             if type(value) == "function" then
                 for i, upvalue in ipairs(debug.getupvalues(value)) do
@@ -3231,8 +3232,8 @@ local function FireDragonShot(pos, hit)
     debug.setupvalue(Dragon.ShootFunc, idx.u24, u24)
     debug.setupvalue(Dragon.ShootFunc, idx.u25, u25)
     debug.setupvalue(Dragon.ShootFunc, idx.u26, u26)
-    ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Validator2"):FireServer(math.floor(u80 / u23 * 16777215), u26)
-    Net:WaitForChild("RE/ShootGunEvent"):FireServer(pos, { hit })
+    _FZ.ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Validator2"):FireServer(math.floor(u80 / u23 * 16777215), u26)
+    _FZ.Net:WaitForChild("RE/ShootGunEvent"):FireServer(pos, { hit })
 end
 
 task.spawn(function()
@@ -3247,12 +3248,12 @@ task.spawn(function()
     if not Dragon.Ready then return end
     while true do
         task.wait(0.03)
-        if not Settings.Dragonstorm or IsWeaponLocked() then continue end
+        if not Settings.Dragonstorm or _FZ.IsWeaponLocked() then continue end
         local char = LocalPlayer.Character
         local tool = char and char:FindFirstChildOfClass("Tool")
         if not tool or tool.Name ~= "Dragonstorm" then continue end
-        local targetRoot = CurrentTargetRoot
-        local myRoot = GetHRP(LocalPlayer)
+        local targetRoot = _FZ.CurrentTargetRoot
+        local myRoot = _FZ.GetHRP(LocalPlayer)
         if not targetRoot or not targetRoot.Parent or not myRoot then continue end
         if (targetRoot.Position - myRoot.Position).Magnitude > 450 then continue end
         pcall(FireDragonShot, targetRoot.Position, targetRoot)
@@ -3264,58 +3265,58 @@ task.spawn(function()
         task.wait(0.1)
         local loopOk = pcall(function()
         if not Settings.AutoBounty then
-            if CurrentTarget then ResetTarget() end
+            if _FZ.CurrentTarget then ResetTarget() end
             return
         end
 
-        if not ChaseActive then StartChase() end
+        if not _FZ.ChaseActive then StartChase() end
 
-        if CurrentTarget then
-            Stay:UpdateEngagement(CurrentTarget)
-            local valid = EvaluateTarget(CurrentTarget)
-            local gone = not CurrentTarget:IsDescendantOf(Players)
+        if _FZ.CurrentTarget then
+            _FZ.Stay:UpdateEngagement(_FZ.CurrentTarget)
+            local valid = EvaluateTarget(_FZ.CurrentTarget)
+            local gone = not _FZ.CurrentTarget:IsDescendantOf(_FZ.Players)
             if valid and not gone then
-                TargetInvalidSince = nil
-                CurrentTargetRoot = CurrentTarget.Character
-                    and CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
+                _FZ.TargetInvalidSince = nil
+                _FZ.CurrentTargetRoot = _FZ.CurrentTarget.Character
+                    and _FZ.CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
             else
                 ResetTarget()
-                TargetInvalidSince = nil
+                _FZ.TargetInvalidSince = nil
             end
         end
 
-        if CurrentTarget and TargetLockStart > 0
-            and tick() - TargetLockStart >= Settings.LockTime then
-            TempSkipUntil[CurrentTarget] = tick() + TARGET_SKIP_TIME
+        if _FZ.CurrentTarget and _FZ.TargetLockStart > 0
+            and tick() - _FZ.TargetLockStart >= Settings.LockTime then
+            _FZ.TempSkipUntil[_FZ.CurrentTarget] = tick() + TARGET_SKIP_TIME
             ResetTarget()
-            TargetInvalidSince = nil
+            _FZ.TargetInvalidSince = nil
         end
 
-        if not CurrentTarget and not Stay.Armed and not ManualHopOn() then
-            if tick() >= NextTargetSwitch then
-                NextTargetSwitch = tick() + 0.5
-                LastScanTime = tick()
+        if not _FZ.CurrentTarget and not _FZ.Stay.Armed and not ManualHopOn() then
+            if tick() >= _FZ.NextTargetSwitch then
+                _FZ.NextTargetSwitch = tick() + 0.5
+                _FZ.LastScanTime = tick()
                 local nearest = GetNearestTarget()
                 if nearest then
-                    NoTargetSince = nil
+                    _FZ.NoTargetSince = nil
                     SetTarget(nearest)
                 else
-                    NoTargetSince = NoTargetSince or tick()
+                    _FZ.NoTargetSince = _FZ.NoTargetSince or tick()
                 end
             end
-        elseif CurrentTarget then
-            NoTargetSince = nil
+        elseif _FZ.CurrentTarget then
+            _FZ.NoTargetSince = nil
         end
 
-        if CurrentTarget and HopActive() and not Stay.Armed and not ManualHopOn() then
+        if _FZ.CurrentTarget and HopActive() and not _FZ.Stay.Armed and not ManualHopOn() then
             HopPhase = "idle"
             HopInterruptedByDanger = false
         end
 
-        if not CurrentTarget then
-            local noTargetsLong = NoTargetSince ~= nil
-                and tick() - NoTargetSince >= (tonumber(Settings.NoTargetHopDelay) or 3)
-            if IsBountyAtRisk() and LastScanTime >= TargetLostTime then
+        if not _FZ.CurrentTarget then
+            local noTargetsLong = _FZ.NoTargetSince ~= nil
+                and tick() - _FZ.NoTargetSince >= (tonumber(Settings.NoTargetHopDelay) or 3)
+            if IsBountyAtRisk() and _FZ.LastScanTime >= _FZ.TargetLostTime then
                 HopInterruptedByDanger = true
                 if not HopActive() then
                     DoServerHop()
@@ -3329,32 +3330,32 @@ task.spawn(function()
         UpdateAimTarget()
         end)
         if not loopOk then
-            LastCaughtError = T("Main loop error (auto recovered)")
+            _FZ.LastCaughtError = _FZ.T("Main loop error (auto recovered)")
         end
     end
 end)
 
 LocalPlayer.CharacterAdded:Connect(function()
     task.wait(0.2)
-    ChaseSample = nil
+    _FZ.ChaseSample = nil
     StopTween()
     NoclipStop()
     SetCollide()
-    local hum = GetHumanoid(LocalPlayer)
+    local hum = _FZ.GetHumanoid(LocalPlayer)
     if hum then
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
     end
     UpdateAimTarget()
     local team = LocalPlayer.Team
     if not team or team.Name ~= Settings.SelectTeam then
-        ApplyTeam(Settings.SelectTeam)
+        _FZ.ApplyTeam(Settings.SelectTeam)
     end
     if HopActive() then
         ManualHop.Active = false
         ManualHop.Override = false
         HopPhase = "idle"
         ServerHopCache.List = nil
-        TargetLockStart = tick()
+        _FZ.TargetLockStart = tick()
         HopCooldownUntil = tick() + HOP_LANDING_GRACE
     end
 end)
@@ -3363,7 +3364,7 @@ local function StartAntiSit()
 local AntiSitBound = nil
 
 local function UnsitNow()
-    local hum = GetHumanoid(LocalPlayer)
+    local hum = _FZ.GetHumanoid(LocalPlayer)
     if not hum or not hum.Sit then return false end
     pcall(function() hum.Sit = false end)
     pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
@@ -3371,7 +3372,7 @@ local function UnsitNow()
 end
 
 local function BindAntiSit()
-    local hum = GetHumanoid(LocalPlayer)
+    local hum = _FZ.GetHumanoid(LocalPlayer)
     if not hum or hum == AntiSitBound then return end
     AntiSitBound = hum
     hum:GetPropertyChangedSignal("Sit"):Connect(function()
@@ -3393,7 +3394,7 @@ end)
 task.spawn(function()
     while true do
         task.wait(0.25)
-        if GetHumanoid(LocalPlayer) ~= AntiSitBound then BindAntiSit() end
+        if _FZ.GetHumanoid(LocalPlayer) ~= AntiSitBound then BindAntiSit() end
         UnsitNow()
     end
 end)
@@ -3434,23 +3435,23 @@ do
     end
 
     task.spawn(function()
-        SweepLava(Workspace)
+        SweepLava(_FZ.Workspace)
     end)
 
     pcall(function()
-        Workspace.DescendantAdded:Connect(CheckAndDestroyLava)
+        _FZ.Workspace.DescendantAdded:Connect(CheckAndDestroyLava)
     end)
 
     task.spawn(function()
         while true do
             task.wait(Settings.FPSBoost and 120 or 60)
-            SweepLava(Workspace)
+            SweepLava(_FZ.Workspace)
         end
     end)
 end
 
-Players.PlayerRemoving:Connect(function(plr)
-    if plr == CurrentTarget then
+_FZ.Players.PlayerRemoving:Connect(function(plr)
+    if plr == _FZ.CurrentTarget then
         ResetTarget()
     end
 end)
@@ -3559,9 +3560,9 @@ local function UpdateESPText(p, bill, hum, hrp, myHRP)
         end
         if Settings.ESP_ShowPVP then
             if IsPVPEnabled(p) then
-                display = display .. '<font color="#00FF88">' .. T("[ PVP ON ]") .. '</font>\n'
+                display = display .. '<font color="#00FF88">' .. _FZ.T("[ PVP ON ]") .. '</font>\n'
             else
-                display = display .. '<font color="#FF4D4D">' .. T("[ PVP OFF ]") .. '</font>\n'
+                display = display .. '<font color="#FF4D4D">' .. _FZ.T("[ PVP OFF ]") .. '</font>\n'
             end
         end
         local line = ""
@@ -3593,8 +3594,8 @@ task.spawn(function()
     while true do
         task.wait(0.25)
         if Settings.ESP then
-            local myHRP = GetHRP(LocalPlayer)
-            for _, p in ipairs(Players:GetPlayers()) do
+            local myHRP = _FZ.GetHRP(LocalPlayer)
+            for _, p in ipairs(_FZ.Players:GetPlayers()) do
                 if p ~= LocalPlayer then
                     local char = p.Character
                     local head = char and char:FindFirstChild("Head")
@@ -3615,18 +3616,18 @@ task.spawn(function()
     end
 end)
 
-Players.PlayerRemoving:Connect(function(p)
+_FZ.Players.PlayerRemoving:Connect(function(p)
     RemoveESP(p)
 end)
 
 UI["AutoBounty"] = Tabs.Bounty:Toggle({
-    Title = T("Auto Bounty"),
+    Title = _FZ.T("Auto Bounty"),
     Desc = "",
     Value = Settings.AutoBounty,
     Callback = function(value)
         Settings.AutoBounty = value
         if value then
-            TargetLockStart = tick()
+            _FZ.TargetLockStart = tick()
             StartChase()
             StartSkillLoop()
         else
@@ -3646,7 +3647,7 @@ local WeaponSkillKeys = {
 local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     local keys = WeaponSkillKeys[weaponTip]
     UI[idxPrefix .. "Skills"] = Tabs.Skills:Dropdown({
-        Title = title .. T(" Skills"),
+        Title = title .. _FZ.T(" Skills"),
         Values = keys,
         Multi = true,
         AllowNone = true,
@@ -3676,8 +3677,8 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
         end
     })
     UI[idxPrefix .. "V4Only"] = Tabs.Skills:Toggle({
-        Title = title .. " · " .. T("V4 Only"),
-        Desc = T("Only cast this category's selected skills while transformed into V4"),
+        Title = title .. " · " .. _FZ.T("V4 Only"),
+        Desc = _FZ.T("Only cast this category's selected skills while transformed into V4"),
         Value = Settings.V4Only[weaponTip],
         Callback = function(value) Settings.V4Only[weaponTip] = value == true end
     })
@@ -3685,7 +3686,7 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     for _, key in ipairs(keys) do
         if holds[key] ~= nil then
             UI[idxPrefix .. "Hold" .. key] = Tabs.Skills:Slider({
-                Title = title .. " " .. key .. T(" Charge"),
+                Title = title .. " " .. key .. _FZ.T(" Charge"),
                 Value = { Min = 0.1, Max = 1, Default = holds[key] },
                 Step = 0.1,
                 IsTextbox = true,
@@ -3697,13 +3698,13 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     end
 end
 
-AddSkillConfig("Melee", T("Melee"), { "Z", "X", "C" }, "Melee")
-AddSkillConfig("Sword", T("Sword"), { "Z", "X" }, "Sword")
-AddSkillConfig("Blox Fruit", T("Fruit"), { "X" }, "Fruit")
-AddSkillConfig("Gun", T("Gun"), { "Z", "X" }, "Gun")
+AddSkillConfig("Melee", _FZ.T("Melee"), { "Z", "X", "C" }, "Melee")
+AddSkillConfig("Sword", _FZ.T("Sword"), { "Z", "X" }, "Sword")
+AddSkillConfig("Blox Fruit", _FZ.T("Fruit"), { "X" }, "Fruit")
+AddSkillConfig("Gun", _FZ.T("Gun"), { "Z", "X" }, "Gun")
 
 UI["FastAttack"] = Tabs.Attacks:Toggle({
-    Title = T("Fast Attack"),
+    Title = _FZ.T("Fast Attack"),
     Value = Settings.FastAttack,
     Callback = function(value)
         Settings.FastAttack = value
@@ -3711,7 +3712,7 @@ UI["FastAttack"] = Tabs.Attacks:Toggle({
 })
 
 UI["FruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Fruit M1"),
+    Title = _FZ.T("Fruit M1"),
     Value = Settings.FruitM1 == true,
     Callback = function(value)
         Settings.FruitM1 = value
@@ -3719,7 +3720,7 @@ UI["FruitM1"] = Tabs.Attacks:Toggle({
 })
 
 UI["Dragonstorm"] = Tabs.Attacks:Toggle({
-    Title = T("Dragonstorm"),
+    Title = _FZ.T("Dragonstorm"),
     Value = Settings.Dragonstorm == true,
     Callback = function(value)
         Settings.Dragonstorm = value
@@ -3727,17 +3728,17 @@ UI["Dragonstorm"] = Tabs.Attacks:Toggle({
 })
 
 UI["VoidFruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Void Fruit M1"),
+    Title = _FZ.T("Void Fruit M1"),
     Value = Settings.VoidFruitM1 == true,
     Callback = function(value)
         Settings.VoidFruitM1 = value
     end
 })
 
-AddSeparator(Tabs.Attacks, T("Combat Assist"))
+_FZ.AddSeparator(Tabs.Attacks, _FZ.T("Combat Assist"))
 
 UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Enable PvP"),
+    Title = _FZ.T("Auto Enable PvP"),
     Value = Settings.AutoEnablePVP,
     Callback = function(v)
         Settings.AutoEnablePVP = v
@@ -3745,7 +3746,7 @@ UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoHaki"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Buso"),
+    Title = _FZ.T("Auto Buso"),
     Desc = "",
     Value = Settings.AutoHaki,
     Callback = function(v)
@@ -3754,7 +3755,7 @@ UI["AutoHaki"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoKen"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Ken"),
+    Title = _FZ.T("Auto Ken"),
     Desc = "",
     Value = Settings.AutoKen,
     Callback = function(v)
@@ -3763,8 +3764,8 @@ UI["AutoKen"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoV3"] = Tabs.Attacks:Toggle({
-    Title = T("Auto V3"),
-    Desc = T("Auto use race V3 ability"),
+    Title = _FZ.T("Auto V3"),
+    Desc = _FZ.T("Auto use race V3 ability"),
     Value = Settings.AutoV3,
     Callback = function(v)
         Settings.AutoV3 = v
@@ -3772,7 +3773,7 @@ UI["AutoV3"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoSoru"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Soru"),
+    Title = _FZ.T("Auto Soru"),
     Desc = "",
     Value = Settings.AutoSoru,
     Callback = function(v)
@@ -3781,7 +3782,7 @@ UI["AutoSoru"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoFlee"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Flee"),
+    Title = _FZ.T("Auto Flee"),
     Desc = "",
     Value = Settings.AutoFlee,
     Callback = function(v)
@@ -3790,7 +3791,7 @@ UI["AutoFlee"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoFleeHP"] = Tabs.Attacks:Slider({
-    Title = T("Flee HP threshold (%)"),
+    Title = _FZ.T("Flee HP threshold (%)"),
     Value = { Min = 1, Max = 100, Default = Settings.AutoFleeHP },
     Step = 1,
     IsTextbox = true,
@@ -3800,48 +3801,48 @@ UI["AutoFleeHP"] = Tabs.Attacks:Slider({
 })
 
 UI["ESP"] = Tabs.ESP:Toggle({
-    Title = T("Enable ESP"),
+    Title = _FZ.T("Enable ESP"),
     Value = Settings.ESP,
     Callback = function(v)
         Settings.ESP = v
         if not v then
-            for _, p in ipairs(Players:GetPlayers()) do RemoveESP(p) end
+            for _, p in ipairs(_FZ.Players:GetPlayers()) do RemoveESP(p) end
         end
     end
 })
 
 UI["ESP_ShowName"] = Tabs.ESP:Toggle({
-    Title = T("Show Name"),
+    Title = _FZ.T("Show Name"),
     Value = Settings.ESP_ShowName,
     Callback = function(v) Settings.ESP_ShowName = v end
 })
 
 UI["ESP_ShowLevel"] = Tabs.ESP:Toggle({
-    Title = T("Show Level"),
+    Title = _FZ.T("Show Level"),
     Value = Settings.ESP_ShowLevel,
     Callback = function(v) Settings.ESP_ShowLevel = v end
 })
 
 UI["ESP_ShowHealth"] = Tabs.ESP:Toggle({
-    Title = T("Show Health"),
+    Title = _FZ.T("Show Health"),
     Value = Settings.ESP_ShowHealth,
     Callback = function(v) Settings.ESP_ShowHealth = v end
 })
 
 UI["ESP_ShowDistance"] = Tabs.ESP:Toggle({
-    Title = T("Show Distance"),
+    Title = _FZ.T("Show Distance"),
     Value = Settings.ESP_ShowDistance,
     Callback = function(v) Settings.ESP_ShowDistance = v end
 })
 
 UI["ESP_ShowPVP"] = Tabs.ESP:Toggle({
-    Title = T("Show PvP State"),
+    Title = _FZ.T("Show PvP State"),
     Value = Settings.ESP_ShowPVP,
     Callback = function(v) Settings.ESP_ShowPVP = v end
 })
 
 UI["ESP_FontSize"] = Tabs.ESP:Slider({
-    Title = T("Font Size"),
+    Title = _FZ.T("Font Size"),
     Value = { Min = 8, Max = 28, Default = Settings.ESP_FontSize },
     Step = 1,
     IsTextbox = true,
@@ -3849,17 +3850,17 @@ UI["ESP_FontSize"] = Tabs.ESP:Slider({
 })
 
 UI["ServerRegion"] = Tabs.Server:Dropdown({
-    Title = T("Server Region"),
+    Title = _FZ.T("Server Region"),
     Desc = "",
-    Values = { T("Random"), "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
+    Values = { _FZ.T("Random"), "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
     Multi = false,
     Value = Settings.ServerRegion,
     Callback = function(v) Settings.ServerRegion = v end
 })
 
 UI["HopPlayerRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Player Range"),
-    Desc = T("Only hop to servers within this player range"),
+    Title = _FZ.T("Hop Player Range"),
+    Desc = _FZ.T("Only hop to servers within this player range"),
     Values = { "1-12", "3-12", "5-12", "7-12", "9-12" },
     Multi = false,
     Value = Settings.HopPlayerRange,
@@ -3870,9 +3871,9 @@ UI["HopPlayerRange"] = Tabs.Server:Dropdown({
 })
 
 UI["HopBountyRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Bounty Range"),
-    Desc = T("Only hop to servers above this bounty"),
-    Values = { T("> 3M"), T("> 5M"), T("> 10M"), T("> 15M"), T("> 25M"), T("> 35M"), T("> 50M") },
+    Title = _FZ.T("Hop Bounty Range"),
+    Desc = _FZ.T("Only hop to servers above this bounty"),
+    Values = { _FZ.T("> 3M"), _FZ.T("> 5M"), _FZ.T("> 10M"), _FZ.T("> 15M"), _FZ.T("> 25M"), _FZ.T("> 35M"), _FZ.T("> 50M") },
     Multi = false,
     Value = Settings.HopBountyRange,
     Callback = function(v)
@@ -3882,7 +3883,7 @@ UI["HopBountyRange"] = Tabs.Server:Dropdown({
 })
 
 Tabs.Server:Button({
-    Title = T("Manual Hop"),
+    Title = _FZ.T("Manual Hop"),
     Desc = "",
     Callback = function()
         ManualHop.Active = true
@@ -3895,12 +3896,12 @@ Tabs.Server:Button({
 })
 
 Tabs.Server:Section({
-    Title = T("Current Server ID"),
+    Title = _FZ.T("Current Server ID"),
     Desc = game.JobId
 })
 
 UI["MaxStaySeconds"] = Tabs.Server:Slider({
-    Title = T("Max Stay Per Server (s)"),
+    Title = _FZ.T("Max Stay Per Server (s)"),
     Desc = "",
     Value = { Min = 60, Max = 1800, Default = Settings.MaxStaySeconds },
     Step = 30,
@@ -3922,7 +3923,7 @@ UI["NoTargetHopDelay"] = Tabs.Server:Slider({
 })
 
 UI["LockTimeBounty"] = Tabs.Bounty:Slider({
-    Title = T("Lock Time"),
+    Title = _FZ.T("Lock Time"),
     Desc = "",
     Value = { Min = 60, Max = 150, Default = Settings.LockTime },
     Step = 1,
@@ -3933,7 +3934,7 @@ UI["LockTimeBounty"] = Tabs.Bounty:Slider({
 })
 
 UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
-    Title = T("Hold Weapon"),
+    Title = _FZ.T("Hold Weapon"),
     Desc = "",
     Values = { "Melee", "Sword", "Blox Fruit", "Gun" },
     Multi = false,
@@ -3942,15 +3943,15 @@ UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
 })
 
 UI["SelectTeam"] = Tabs.Bounty:Dropdown({
-    Title = T("Select Team"),
+    Title = _FZ.T("Select Team"),
     Desc = "",
     Values = { "Pirates", "Marines" },
     Multi = false,
     Value = Settings.SelectTeam,
     Callback = function(v)
         Settings.SelectTeam = v
-        if not ConfigLoading then
-            ApplyTeam(v)
+        if not _FZ.ConfigLoading then
+            _FZ.ApplyTeam(v)
         end
     end
 })
@@ -4125,9 +4126,9 @@ end
 local LastSaveError = nil
 local LastSaveOk = false
 
-function SaveConfig(silent)
+function _FZ.SaveConfig(silent)
     if type(writefile) ~= "function" then
-        LastSaveError = T("Executor does not support writefile")
+        LastSaveError = _FZ.T("Executor does not support writefile")
         LastSaveOk = false
         return false
     end
@@ -4137,7 +4138,7 @@ function SaveConfig(silent)
     end
     local ok, encoded = pcall(function() return HttpService:JSONEncode(Settings) end)
     if not ok then
-        LastSaveError = T("Serialize failed: ") .. tostring(encoded)
+        LastSaveError = _FZ.T("Serialize failed: ") .. tostring(encoded)
         LastSaveOk = false
         return false
     end
@@ -4149,7 +4150,7 @@ function SaveConfig(silent)
             CONFIG_FILE = CONFIG_FALLBACK_FILE
             ok2, err = true, nil
         else
-            err = tostring(err) .. T(" / fallback failed too: ") .. tostring(err3)
+            err = tostring(err) .. _FZ.T(" / fallback failed too: ") .. tostring(err3)
         end
     end
 
@@ -4187,7 +4188,7 @@ local function LoadConfig(silent)
         return false
     end
 
-    ApplyConfigTable(data)
+    _FZ.ApplyConfigTable(data)
 
     ApplyPlayerRange(Settings.HopPlayerRange)
     ApplyBountyRange(Settings.HopBountyRange)
@@ -4201,18 +4202,18 @@ local function LoadConfig(silent)
         end
         Settings.ConfigVersion = 2
     end
-    ConfigLoading = true
+    _FZ.ConfigLoading = true
     SyncUITo()
-    ConfigLoading = false
+    _FZ.ConfigLoading = false
     if source ~= CONFIG_FILE then
-        SaveConfig(true)
+        _FZ.SaveConfig(true)
     end
     return true
 end
 
 UI["WaterWalk"] = Tabs.Settings:Toggle({
-    Title = T("Water Walk / Water Protection"),
-    Desc = T("Thickens the water plane and protects chase/Soru destinations"),
+    Title = _FZ.T("Water Walk / Water Protection"),
+    Desc = _FZ.T("Thickens the water plane and protects chase/Soru destinations"),
     Value = Settings.WaterWalk,
     Callback = function(value)
         Settings.WaterWalk = value == true
@@ -4221,20 +4222,20 @@ UI["WaterWalk"] = Tabs.Settings:Toggle({
 })
 
 UI["FPSBoost"] = Tabs.Settings:Toggle({
-    Title = T("FPS Boost"),
-    Desc = T("Simplifies map and effects with frame-batched processing"),
+    Title = _FZ.T("FPS Boost"),
+    Desc = _FZ.T("Simplifies map and effects with frame-batched processing"),
     Value = Settings.FPSBoost,
     Callback = function(value)
         Settings.FPSBoost = value == true
-        Stay.Performance:SetEnabled(Settings.FPSBoost)
+        _FZ.Stay.Performance:SetEnabled(Settings.FPSBoost)
     end
 })
-Stay.Performance:SetEnabled(Settings.FPSBoost)
+_FZ.Stay.Performance:SetEnabled(Settings.FPSBoost)
 
-AddSeparator(Tabs.Settings, T("Config Save"))
+_FZ.AddSeparator(Tabs.Settings, _FZ.T("Config Save"))
 
 UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Save On Change"),
+    Title = _FZ.T("Auto Save On Change"),
     Desc = "",
     Value = Settings.AutoSaveConfig,
     Callback = function(v)
@@ -4243,7 +4244,7 @@ UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
 })
 
 UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Load On Start"),
+    Title = _FZ.T("Auto Load On Start"),
     Desc = "",
     Value = Settings.AutoLoadConfig,
     Callback = function(v)
@@ -4252,8 +4253,8 @@ UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
 })
 
 Tabs.Settings:Button({
-    Title = T("Save Config"),
-    Callback = function() SaveConfig(false) end
+    Title = _FZ.T("Save Config"),
+    Callback = function() _FZ.SaveConfig(false) end
 })
 
 local ConfigExport = {}
@@ -4335,7 +4336,7 @@ do
     function ConfigExport.Text(data)
         local clean = {}
         for key, value in pairs(data or {}) do
-            if not IsSkippedConfigKey(key) and key ~= "WebhookUrl" then
+            if not _FZ.IsSkippedConfigKey(key) and key ~= "WebhookUrl" then
                 clean[key] = value
             end
         end
@@ -4365,20 +4366,20 @@ end
 local DISCORD_INVITE_URL = "https://discord.gg/frozy"
 local DiscordCard = Tabs.Discord:Paragraph({
     Title = "Frozy Hub",
-    Desc = T("Join our server") .. "\n" .. DISCORD_INVITE_URL,
+    Desc = _FZ.T("Join our server") .. "\n" .. DISCORD_INVITE_URL,
     Thumbnail = "",
     ThumbnailSize = 120,
     Buttons = {{
-        Title = T("Copy Discord Invite Link"),
+        Title = _FZ.T("Copy Discord Invite Link"),
         Callback = function()
             CopyToClipboard(DISCORD_INVITE_URL)
-            WindUI:Notify({ Type = "Success", Title = "Frozy Hub", Content = T("Discord link copied"), Duration = 3 })
+            WindUI:Notify({ Type = "Success", Title = "Frozy Hub", Content = _FZ.T("Discord link copied"), Duration = 3 })
         end
     }}
 })
 Tabs.Settings:Button({
-    Title = T("Export Config to Clipboard"),
-    Desc = T("Copies getgenv().Config = {...}; paste it before the loader line to import"),
+    Title = _FZ.T("Export Config to Clipboard"),
+    Desc = _FZ.T("Copies getgenv().Config = {...}; paste it before the loader line to import"),
     AutoSave = false,
     Callback = function()
         CopyToClipboard(ConfigExport.Text(Settings))
@@ -4386,12 +4387,12 @@ Tabs.Settings:Button({
 })
 
 Tabs.Settings:Button({
-    Title = T("Load Config"),
+    Title = _FZ.T("Load Config"),
     Callback = function() LoadConfig(false) end
 })
 
 Tabs.Settings:Button({
-    Title = T("Delete Config"),
+    Title = _FZ.T("Delete Config"),
     AutoSave = false,
     Callback = function()
         if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
@@ -4404,11 +4405,11 @@ local LastSavedSnapshot = nil
 task.spawn(function()
     while true do
         task.wait(1)
-        if Settings.AutoSaveConfig and type(writefile) == "function" and not ConfigLoading then
+        if Settings.AutoSaveConfig and type(writefile) == "function" and not _FZ.ConfigLoading then
             local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
             if ok and snapshot then
                 if snapshot ~= LastSavedSnapshot then
-                    SaveConfig(true)
+                    _FZ.SaveConfig(true)
                     LastSavedSnapshot = snapshot
                 end
             end
@@ -4422,29 +4423,29 @@ if Settings.AutoLoadConfig then
     task.spawn(function()
         task.wait(0.5)
         LoadConfig(true)
-        if InjectedConfig then
-            ConfigLoading = true
-            ApplyConfigTable(InjectedConfig)
+        if _FZ.InjectedConfig then
+            _FZ.ConfigLoading = true
+            _FZ.ApplyConfigTable(_FZ.InjectedConfig)
             SyncUITo()
-            ConfigLoading = false
+            _FZ.ConfigLoading = false
             if Settings.AutoSaveConfig then
-                SaveConfig(true)
+                _FZ.SaveConfig(true)
             end
         end
-        ConfigLoading = false
-        TeamConfigReady = true
+        _FZ.ConfigLoading = false
+        _FZ.TeamConfigReady = true
         local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
         if ok then LastSavedSnapshot = snapshot end
     end)
 else
-    ConfigLoading = false
-    if InjectedConfig then
-        ApplyConfigTable(InjectedConfig)
+    _FZ.ConfigLoading = false
+    if _FZ.InjectedConfig then
+        _FZ.ApplyConfigTable(_FZ.InjectedConfig)
         SyncUITo()
     end
-    TeamConfigReady = true
+    _FZ.TeamConfigReady = true
     if Settings.AutoSaveConfig then
-        SaveConfig(true)
+        _FZ.SaveConfig(true)
         local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
         if ok then LastSavedSnapshot = snapshot end
     end
