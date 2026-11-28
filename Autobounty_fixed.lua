@@ -1676,6 +1676,16 @@ local function BuildReExecuteScript()
     end
     parts[#parts + 1] = string.format("getgenv().AutoBountyRunTime = %.0f", GetRunTime())
     parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", LastEarned)
+    do
+        local okS, kills, earned = pcall(function()
+            if HUD.GetSessionStats then return HUD.GetSessionStats() end
+            return 0, 0
+        end)
+        if okS then
+            parts[#parts + 1] = string.format("getgenv().AutoBountyKills = %.0f", tonumber(kills) or 0)
+            parts[#parts + 1] = string.format("getgenv().AutoBountySessionEarned = %.0f", tonumber(earned) or 0)
+        end
+    end
     parts[#parts + 1] = string.format('pcall(function() loadstring(game:HttpGet("%s"))() end)', RE_EXECUTE_URL)
     return table.concat(parts, "\n") .. "\n"
 end
@@ -1717,7 +1727,13 @@ do
         ["canary.discord.com"] = true, ["discordapp.com"] = true
     }
     local queue, pumping = {}, false
-    local session = { Earned = 0, Kills = 0, LastTarget = nil }
+    local genv = getgenv and getgenv() or {}
+    local session = {
+        Earned = tonumber(genv.AutoBountySessionEarned) or 0,
+        Kills = tonumber(genv.AutoBountyKills) or 0,
+        LastTarget = nil, LastTargetId = nil
+    }
+    HUD.GetSessionStats = function() return session.Kills, session.Earned end
 
     function Webhook.UrlOk(url)
         if type(url) ~= "string" then return false end
@@ -1773,28 +1789,78 @@ do
         Pump()
     end
 
-    local function Field(name, value, inline)
-        return { name = name, value = tostring(value ~= nil and value ~= "" and value or "-"), inline = inline ~= false }
+    local DISCORD_URL = "https://discord.gg/frozy"
+    local COLORS = { Kill = 3066993, Big = 15844367, Hop = 3447003, Test = 10181046 }
+
+    local function Trunc(text, max)
+        text = tostring(text == nil and "" or text)
+        if #text > max then return text:sub(1, max - 3) .. "..." end
+        return text
     end
 
-    local function Build(title, color, fields)
-        local who = Settings.WebhookHideName and "hidden" or LocalPlayer.Name
-        return {
-            username = "Frozy Hub",
-            embeds = {{
-                title = title,
-                color = color,
-                fields = fields,
-                footer = { text = "Frozy Hub | " .. who },
-                timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
-            }}
-        }
+    local function Field(name, value, inline)
+        value = (value ~= nil and value ~= "") and value or "-"
+        return { name = Trunc(name, 256), value = Trunc(value, 1024), inline = inline ~= false }
+    end
+
+    local function RunSeconds()
+        local ok, seconds = pcall(HUD.GetRunTime)
+        return ok and math.max(math.floor(tonumber(seconds) or 0), 0) or 0
     end
 
     local function RunTimeText()
-        local ok, seconds = pcall(HUD.GetRunTime)
-        seconds = ok and math.floor(tonumber(seconds) or 0) or 0
+        local seconds = RunSeconds()
         return string.format("%02d:%02d:%02d", seconds // 3600, seconds % 3600 // 60, seconds % 60)
+    end
+
+    local function PerHour(value)
+        local seconds = RunSeconds()
+        if seconds < 60 then return "-" end
+        return FormatNumber(value / seconds * 3600)
+    end
+
+    local function TotalEarned()
+        local ok, value = pcall(HUD.GetEarnedBounty)
+        value = ok and tonumber(value) or nil
+        if value == nil or value < session.Earned then value = session.Earned end
+        return value
+    end
+
+    local function WhoText()
+        return Settings.WebhookHideName and "hidden" or LocalPlayer.Name
+    end
+
+    -- opts: Title, Description, Color, Fields, Thumbnail
+    local function Build(opts)
+        local embed = {
+            author = { name = "Frozy Hub  |  Auto Bounty", url = DISCORD_URL },
+            title = Trunc(opts.Title, 256),
+            description = opts.Description and Trunc(opts.Description, 2000) or nil,
+            color = opts.Color or COLORS.Kill,
+            fields = opts.Fields,
+            footer = { text = Trunc(string.format("%s  |  %s", WhoText(), "discord.gg/frozy"), 2048) },
+            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
+        }
+        if opts.Thumbnail then embed.thumbnail = { url = opts.Thumbnail } end
+        return { username = "Frozy Hub", embeds = { embed } }
+    end
+
+    local function Headshot(userId)
+        userId = tonumber(userId)
+        if not userId then return nil end
+        return string.format("https://www.roblox.com/headshot-thumbnail/image?userId=%d&width=150&height=150&format=png", userId)
+    end
+
+    local function SessionBlock()
+        local avg = session.Kills > 0 and FormatNumber(session.Earned / session.Kills) or "-"
+        return {
+            Field("Kills", FormatNumber(session.Kills)),
+            Field("Avg / kill", avg),
+            Field("Runtime", RunTimeText()),
+            Field("Total earned", FormatNumber(TotalEarned())),
+            Field("Earned / hour", PerHour(TotalEarned())),
+            Field("Kills / hour", RunSeconds() >= 60 and string.format("%.1f", session.Kills / RunSeconds() * 3600) or "-")
+        }
     end
 
     function Webhook.Notify(kind, data)
@@ -1802,22 +1868,43 @@ do
         data = data or {}
         if kind == "kill" then
             if not Settings.WebhookOnKill then return end
-            Enqueue(Build("Bounty earned", 3066993, {
-                Field("Earned", "+" .. FormatNumber(data.Earned or 0)),
-                Field("Current Bounty", FormatNumber(data.Current or 0)),
-                Field("Target", data.Target or "unknown"),
-                Field("Session Earned", FormatNumber(session.Earned)),
-                Field("Kills", session.Kills),
-                Field("Runtime", RunTimeText())
+            local earned = tonumber(data.Earned) or 0
+            local target = data.Target and tostring(data.Target) or nil
+            if target and data.TargetId then
+                target = string.format("[%s](https://www.roblox.com/users/%d/profile)", target, tonumber(data.TargetId) or 0)
+            end
+            local fields = {
+                Field("Earned", "+" .. FormatNumber(earned)),
+                Field("Current bounty", FormatNumber(data.Current or 0)),
+                Field("Target", target or "unknown")
+            }
+            for _, f in ipairs(SessionBlock()) do fields[#fields + 1] = f end
+            Enqueue(Build({
+                Title = "Bounty earned",
+                Description = string.format("**+%s** bounty collected", FormatNumber(earned)),
+                Color = earned >= 1000000 and COLORS.Big or COLORS.Kill,
+                Fields = fields,
+                Thumbnail = (not Settings.WebhookHideName) and Headshot(LocalPlayer.UserId) or nil
             }))
         elseif kind == "hop" then
             if not Settings.WebhookOnHop then return end
-            Enqueue(Build("Server hop", 3447003, {
-                Field("Region", data.Region or "?"),
+            local where = data.Public and "a public server"
+                or string.format("a **%s** server", tostring(data.Region or "?"))
+            local fields = {
+                Field("Region", data.Public and "Any" or (data.Region or "?")),
                 Field("Players", data.Count or "?"),
-                Field("Server Bounty", FormatNumber(data.Bounty or 0)),
-                Field("Session Earned", FormatNumber(session.Earned)),
+                Field("Server bounty", data.Public and "-" or FormatNumber(data.Bounty or 0)),
+                Field("Left server", "`" .. tostring(game.JobId):sub(1, 8) .. "`"),
+                Field("Kills so far", FormatNumber(session.Kills)),
+                Field("Total earned", FormatNumber(TotalEarned())),
+                Field("Earned / hour", PerHour(TotalEarned())),
                 Field("Runtime", RunTimeText())
+            }
+            Enqueue(Build({
+                Title = "Server hop",
+                Description = "Hopping to " .. where,
+                Color = COLORS.Hop,
+                Fields = fields
             }))
         end
     end
@@ -1834,9 +1921,16 @@ do
                 Toast("Invalid URL. It must look like https://discord.com/api/webhooks/ID/TOKEN")
                 return
             end
-            local ok, info = Post(Build("Webhook test", 10181046, {
-                Field("Status", "Frozy Hub is connected"),
-                Field("Runtime", RunTimeText())
+            local ok, info = Post(Build({
+                Title = "Webhook test",
+                Description = "Frozy Hub is connected. Kill and hop reports will look like this.",
+                Color = COLORS.Test,
+                Fields = {
+                    Field("Status", "Connected"),
+                    Field("Runtime", RunTimeText()),
+                    Field("Total earned", FormatNumber(TotalEarned()))
+                },
+                Thumbnail = (not Settings.WebhookHideName) and Headshot(LocalPlayer.UserId) or nil
             }))
             Toast(ok and "Test message sent" or ("Failed: " .. tostring(info)))
         end)
@@ -1853,14 +1947,14 @@ do
         while true do
             task.wait(1)
             pcall(function()
-                if CurrentTarget then session.LastTarget = CurrentTarget.Name end
+                if CurrentTarget then session.LastTarget = CurrentTarget.Name; session.LastTargetId = CurrentTarget.UserId end
                 local current = ReadBounty()
                 if not current then return end
                 if last and current > last then
                     local earned = current - last
                     session.Earned += earned
                     session.Kills += 1
-                    Webhook.Notify("kill", { Earned = earned, Current = current, Target = session.LastTarget })
+                    Webhook.Notify("kill", { Earned = earned, Current = current, Target = session.LastTarget, TargetId = session.LastTargetId })
                 end
                 last = current
             end)
@@ -1889,9 +1983,29 @@ end
 
 local HopPredicates = {}
 
+-- Fallback when the game's __ServerBrowser remote is missing/changed or returns nothing.
+-- Public list has no region/bounty data, so these entries only match via the relaxed/"any server" paths.
+local function FetchPublicServers()
+    local servers = {}
+    local ok, body = pcall(function()
+        return game:HttpGet(("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId))
+    end)
+    if not ok or type(body) ~= "string" then return servers end
+    local ok2, data = pcall(function() return game:GetService("HttpService"):JSONDecode(body) end)
+    if not ok2 or type(data) ~= "table" or type(data.data) ~= "table" then return servers end
+    for _, s in ipairs(data.data) do
+        local playing = tonumber(s.playing) or 0
+        local maxPlayers = tonumber(s.maxPlayers) or 12
+        if type(s.id) == "string" and s.id ~= game.JobId and playing < maxPlayers then
+            servers[s.id] = { Region = "Unknown", Count = playing, Bounty = 0, Public = true }
+        end
+    end
+    return servers
+end
+
 local function FetchServerList(timeout)
     local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-    if not browser then return nil end
+    if not browser then return FetchPublicServers() end
     local servers = {}
     local deadline = tick() + (timeout or 25)
     local MAX_PAGES, BATCH = 60, 4
@@ -1937,6 +2051,9 @@ local function FetchServerList(timeout)
         end
         if goodCount >= 6 then break end
         task.wait(0.2)
+    end
+    if next(servers) == nil then
+        return FetchPublicServers()
     end
     return servers
 end
@@ -1984,7 +2101,7 @@ local function CollectMatches(servers, predicate)
     if type(servers) ~= "table" then return matches end
     for job, info in pairs(servers) do
         if job ~= game.JobId and predicate(info) then
-            table.insert(matches, { Job = job, Region = info.Region, Count = info.Count, Bounty = info.Bounty })
+            table.insert(matches, { Job = job, Region = info.Region, Count = info.Count, Bounty = info.Bounty, Public = info.Public })
         end
     end
     return matches
@@ -2123,15 +2240,15 @@ local function BeginHopMatch()
 
         HopFailStreak = 0
         HopToast(string.format("Teleporting: %s, %s players", tostring(target.Region), tostring(target.Count)))
-        HUD.QueueAutoReExecute()
+        pcall(HUD.QueueAutoReExecute)
         pcall(Webhook.Notify, "hop", target)
         local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
         local sent, timedOut = false, false
-        if browser then
+        if browser and not target.Public then
             local ok, _, to = InvokeTimeout(browser, 8, "teleport", target.Job)
             sent, timedOut = ok, to
         end
-        if not sent and not timedOut then
+        if not sent then
             pcall(function()
                 game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, target.Job, LocalPlayer)
             end)
