@@ -212,8 +212,8 @@ local Settings = {
     AutoV3 = true,
     AutoSoru = false,
     AutoEnablePVP = true,
-    AutoFlee = false,
-    AutoFleeHP = 30,
+    AutoFlee = true,
+    AutoFleeHP = 40,
     ESP = false,
     ESP_ShowName = true,
     ESP_ShowLevel = true,
@@ -685,8 +685,26 @@ local function GetLevel(plr)
     return obj and tonumber(obj.Value) or nil
 end
 
+local function TeamNameSet()
+    local env = getgenv and getgenv()
+    local list = type(env) == "table" and env.AutoBountyTeam or nil
+    local set = {}
+    if type(list) == "table" then
+        for _, name in pairs(list) do
+            if type(name) == "string" then set[name:lower()] = true end
+        end
+    end
+    return set
+end
+
+local function IsTeammate(plr, set)
+    set = set or TeamNameSet()
+    return set[plr.Name:lower()] == true or set[tostring(plr.DisplayName):lower()] == true
+end
+
 local function EvaluateTarget(plr)
     if not plr or plr == LocalPlayer then return false, "self" end
+    if IsTeammate(plr) then return false, "teammate" end
     local char = plr.Character
     if not char then return false, "no_character" end
     local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -756,8 +774,8 @@ end
 local function GetNearestTarget()
     local myHRP = _FZ.GetHRP(LocalPlayer)
     if not myHRP then return nil, math.huge end
-    local best, bestDist = nil, math.huge
     local now = tick()
+    local candidates = {}
     for _, plr in ipairs(_FZ.Players:GetPlayers()) do
         if _FZ.TempSkipUntil[plr] and now >= _FZ.TempSkipUntil[plr] then
             _FZ.TempSkipUntil[plr] = nil
@@ -766,15 +784,29 @@ local function GetNearestTarget()
             local ok = select(1, EvaluateTarget(plr))
             if ok then
                 local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                local dist = (hrp.Position - myHRP.Position).Magnitude
-                if dist < bestDist then
-                    best = plr
-                    bestDist = dist
-                end
+                candidates[#candidates + 1] = { plr = plr, dist = (hrp.Position - myHRP.Position).Magnitude }
             end
         end
     end
-    return best, bestDist
+    -- Mehrere Nutzer im selben Server: Ziele aufteilen, damit nicht alle denselben jagen
+    local teamSet = TeamNameSet()
+    local mates = { LocalPlayer.UserId }
+    for _, p in ipairs(_FZ.Players:GetPlayers()) do
+        if p ~= LocalPlayer and IsTeammate(p, teamSet) then mates[#mates + 1] = p.UserId end
+    end
+    table.sort(mates)
+    local n = #mates
+    local myIdx = table.find(mates, LocalPlayer.UserId) or 1
+    local best, bestDist = nil, math.huge
+    local anyBest, anyDist = nil, math.huge
+    for _, c in ipairs(candidates) do
+        if c.dist < anyDist then anyBest, anyDist = c.plr, c.dist end
+        if n <= 1 or (c.plr.UserId % n) + 1 == myIdx then
+            if c.dist < bestDist then best, bestDist = c.plr, c.dist end
+        end
+    end
+    if best then return best, bestDist end
+    return anyBest, anyDist
 end
 
 local function UpdateAimTarget()
@@ -890,6 +922,23 @@ local function InstallAimHooks()
 end
 
 _FZ.RunService.RenderStepped:Connect(UpdateAimTarget)
+
+do
+    local warned = false
+    pcall(function()
+        _FZ.RunService:BindToRenderStep("AutoBountyAimFallback", Enum.RenderPriority.Camera.Value + 1, function()
+            if not Settings.AutoBounty or not _FZ.Aim.Position then return end
+            if _FZ.Aim.MouseHookInstalled or _FZ.Aim.GameHookReady then return end
+            if not _FZ.Aim.GameHookFailed then return end
+            if not warned then
+                warned = true
+                warn("[Auto Bounty] Your executor can't hook the mouse: using camera aiming as a fallback.")
+            end
+            local cam = _FZ.Workspace.CurrentCamera
+            if cam then cam.CFrame = CFrame.lookAt(cam.CFrame.Position, _FZ.Aim.Position) end
+        end)
+    end)
+end
 
 
 local Frozy = {
@@ -1128,6 +1177,37 @@ local function MoveTo(cf, speed)
     NoclipStart()
     tween:Play()
 end
+
+-- Water guard: if the character ends up IN the sea (not on top of it), lift it back to the surface.
+-- Also recovers the humanoid if it stays stuck in the Physics state after a tween was cancelled.
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        _FZ.SafeCall(function()
+            if not Settings.AutoBounty then return end
+            local hrp = _FZ.GetHRP(LocalPlayer)
+            local hum = _FZ.GetHumanoid(LocalPlayer)
+            if not hrp or not hum or hum.Health <= 0 then return end
+            local playing = _FZ.ActiveTween and _FZ.ActiveTween.PlaybackState == Enum.PlaybackState.Playing
+            if not playing and not _FZ.FleeActive and hum:GetState() == Enum.HumanoidStateType.Physics then
+                pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+            end
+            if not Settings.WaterWalk then return end
+            local surface = Frozy:WaterSurface()
+            if not surface then return end
+            local y = hrp.Position.Y
+            if y < surface - 2 and y > surface - 80 then
+                local floor = Frozy:WaterFloor(hrp.Position)
+                if floor then
+                    local rot = hrp.CFrame - hrp.CFrame.Position
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.CFrame = CFrame.new(hrp.Position.X, floor, hrp.Position.Z) * rot
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+                end
+            end
+        end)
+    end
+end)
 
 local function RandomOffset()
     local now = tick()
@@ -1701,6 +1781,13 @@ local function BuildReExecuteScript()
     end
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
+    end
+    if type(env) == "table" and type(env.AutoBountyTeam) == "table" then
+        local names = {}
+        for _, n in pairs(env.AutoBountyTeam) do
+            if type(n) == "string" then names[#names + 1] = string.format("%q", n) end
+        end
+        parts[#parts + 1] = "getgenv().AutoBountyTeam = {" .. table.concat(names, ",") .. "}"
     end
     parts[#parts + 1] = string.format("getgenv().AutoBountyRunTime = %.0f", GetRunTime())
     parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", LastEarned)
@@ -2485,7 +2572,7 @@ do
     task.spawn(function()
         while true do
             task.wait(0.5)
-            if _FZ.Stay:Reached() then
+            if _FZ.Stay:Reached() and not (_FZ.Stay.Combat.Engaged or IsBountyAtRisk()) then
                 if not _FZ.Stay.Armed then ArmForcedHop() end
                 if not HopActive() and tick() >= HopCooldownUntil then
                     DoServerHop()
@@ -2881,7 +2968,8 @@ do
             if not hrp then continue end
 
             local hpPercent = (hum.Health / hum.MaxHealth) * 100
-            if hpPercent <= Settings.AutoFleeHP then
+            local returnHP = math.min(90, (tonumber(Settings.AutoFleeHP) or 30) + 25)
+            if hpPercent <= Settings.AutoFleeHP or (_FZ.FleeActive and hpPercent < returnHP) then
                 if not _FZ.FleeActive then
                     _FZ.FleeActive = true
                     FleeReturnPos = hrp.CFrame
@@ -2889,7 +2977,7 @@ do
                     StopTween()
                 end
                 local climbed = hrp.Position.Y - (FleeStartY or hrp.Position.Y)
-                if climbed < FLEE_ASCEND or PlayersWithinRange(FLEE_PLAYER_RANGE) > 0 then
+                if climbed < FLEE_ASCEND then
                     _FZ.SafeCall(FleeUpLogic)
                 else
                     FlyStop()
@@ -3426,23 +3514,39 @@ task.spawn(function()
 
         if _FZ.CurrentTarget then
             _FZ.Stay:UpdateEngagement(_FZ.CurrentTarget)
-            local valid = EvaluateTarget(_FZ.CurrentTarget)
+            local valid, reason = EvaluateTarget(_FZ.CurrentTarget)
             local gone = not _FZ.CurrentTarget:IsDescendantOf(_FZ.Players)
             if valid and not gone then
                 _FZ.TargetInvalidSince = nil
                 _FZ.CurrentTargetRoot = _FZ.CurrentTarget.Character
                     and _FZ.CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
             else
-                ResetTarget()
-                _FZ.TargetInvalidSince = nil
+                -- Target really done (dead / left / respawning): drop at once.
+                -- Anything else (flicker in a check mid-fight): give it 2.5s before letting go.
+                local final = gone or reason == "dead" or reason == "no_character" or reason == "missing_parts"
+                if not final then
+                    _FZ.TargetInvalidSince = _FZ.TargetInvalidSince or tick()
+                    if tick() - _FZ.TargetInvalidSince >= 2.5 then
+                        ResetTarget()
+                        _FZ.TargetInvalidSince = nil
+                    end
+                else
+                    ResetTarget()
+                    _FZ.TargetInvalidSince = nil
+                end
             end
         end
 
         if _FZ.CurrentTarget and _FZ.TargetLockStart > 0
             and tick() - _FZ.TargetLockStart >= Settings.LockTime then
-            _FZ.TempSkipUntil[_FZ.CurrentTarget] = tick() + TARGET_SKIP_TIME
-            ResetTarget()
-            _FZ.TargetInvalidSince = nil
+            if _FZ.Stay.Combat.Engaged or IsBountyAtRisk() then
+                -- in a fight: never abandon the opponent, just restart the lock timer
+                _FZ.TargetLockStart = tick()
+            else
+                _FZ.TempSkipUntil[_FZ.CurrentTarget] = tick() + TARGET_SKIP_TIME
+                ResetTarget()
+                _FZ.TargetInvalidSince = nil
+            end
         end
 
         if not _FZ.CurrentTarget and not _FZ.Stay.Armed and not ManualHopOn() then
