@@ -222,6 +222,7 @@ local Settings = {
     ESP_ShowPVP = true,
     ESP_FontSize = 14,
     LockTime = 90,
+    MaxTargetDistance = 20000,
     HoldWeapon = "Melee",
     ServerRegion = "Singapore",
     HopPlayerRange = "1-12",
@@ -278,6 +279,7 @@ function _FZ.ApplyConfigTable(data)
         if n then Settings[key] = math.clamp(n, lo, hi) end
     end
     clampNum("LockTime", 10, 600)
+    clampNum("MaxTargetDistance", 500, 30000)
     clampNum("MaxStaySeconds", 60, 3600)
     clampNum("AutoFleeHP", 1, 100)
     clampNum("FastAttackStopHP", 1, 90)
@@ -727,7 +729,7 @@ local function EvaluateTarget(plr)
     if myLv and tgLv and math.abs(myLv - tgLv) > 700 then return false, "level_gap" end
     local myHRP = _FZ.GetHRP(LocalPlayer)
     if not myHRP then return false, "no_local_hrp" end
-    if (hrp.Position - myHRP.Position).Magnitude > 30000 then return false, "too_far" end
+    if (hrp.Position - myHRP.Position).Magnitude > (tonumber(Settings.MaxTargetDistance) or 20000) then return false, "too_far" end
     return true, nil
 end
 
@@ -1325,12 +1327,28 @@ local Flight = {
 }
 local DESCENT_ACCEL_TIME = 1.2
 
+local NoclipSavedParts = setmetatable({}, { __mode = "k" })
 local function SetCharNoclip(char, enabled)
     if not char then return end
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") then
-            part.CanCollide = not enabled
+    local saved = NoclipSavedParts[char]
+    if enabled then
+        -- remember which parts were solid, so only those get restored later
+        -- (forcing CanCollide = true on accessories/handles makes the character jitter or fling)
+        saved = saved or {}
+        NoclipSavedParts[char] = saved
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                saved[part] = true
+                part.CanCollide = false
+            end
         end
+    else
+        if saved then
+            for part in pairs(saved) do
+                if part.Parent then part.CanCollide = true end
+            end
+        end
+        NoclipSavedParts[char] = nil
     end
 end
 
@@ -1660,7 +1678,7 @@ local function CreateInfoPanel(forcedParent)
     bar.Name = "Bar"
     bar.AnchorPoint = Vector2.new(0.5, 0)
     bar.Position = UDim2.new(0.5, 0, 0, 0)
-    bar.Size = UDim2.new(0, 12 + (PANEL_COLUMNS - 1) * 134 + 140, 0, 42)
+    bar.Size = UDim2.new(0, 12 + (PANEL_COLUMNS - 1) * 134 + 140 + 86, 0, 42)
     bar.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
     bar.BackgroundTransparency = 0.15
     bar.BorderSizePixel = 0
@@ -1719,6 +1737,23 @@ local function CreateInfoPanel(forcedParent)
         divider.Size = UDim2.new(0, 1, 0, 26)
         divider.Parent = bar
     end
+
+    local fleeBtn = Instance.new("TextButton")
+    fleeBtn.Name = "FleeButton"
+    fleeBtn.Position = UDim2.new(0, 12 + PANEL_COLUMNS * 134 + 2, 0, 7)
+    fleeBtn.Size = UDim2.new(0, 74, 0, 28)
+    fleeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    fleeBtn.BorderSizePixel = 0
+    fleeBtn.Font = Enum.Font.GothamBold
+    fleeBtn.Text = "FLEE"
+    fleeBtn.TextSize = 14
+    fleeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    fleeBtn.Parent = bar
+    Instance.new("UICorner", fleeBtn).CornerRadius = UDim.new(0, 6)
+    fleeBtn.Activated:Connect(function()
+        if _FZ.ToggleManualFlee then pcall(_FZ.ToggleManualFlee) end
+    end)
+    _FZ.FleeButton = fleeBtn
 
     return gui, labels
 end
@@ -2994,6 +3029,160 @@ do
     end)
 end
 
+-- ═══════════════════════════════════════════════════════════════
+-- Manual FLEE button (info panel): cancels everything, flies away from nearby players while in combat,
+-- then travels to the nearest safe zone once the combat timer is over. Press again to resume.
+-- ═══════════════════════════════════════════════════════════════
+do
+    local mf = { Active = false, Prev = nil, Mode = nil, CalmSince = nil, StartY = nil }
+    _FZ.ManualFlee = mf
+    local RED, GREEN = Color3.fromRGB(200, 50, 50), Color3.fromRGB(60, 140, 60)
+
+    local function SetButton(text, color)
+        local b = _FZ.FleeButton
+        if b and b.Parent then pcall(function() b.Text = text; b.BackgroundColor3 = color end) end
+    end
+
+    local function InCombatNow()
+        local char = LocalPlayer.Character
+        if char and char:GetAttribute("InCombat") == true then return true end
+        local pg = LocalPlayer:FindFirstChild("PlayerGui")
+        local main = pg and pg:FindFirstChild("Main")
+        local hud = main and main:FindFirstChild("BottomHUDList")
+        local ui = hud and hud:FindFirstChild("InCombat")
+        if ui and ui.Visible == true then return true end
+        return IsBountyAtRisk()
+    end
+
+    local function AwayVector(myPos)
+        local sum, n = Vector3.zero, 0
+        for _, plr in ipairs(_FZ.Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local hum, root = _FZ.GetHumanoid(plr), _FZ.GetHRP(plr)
+                if hum and root and hum.Health > 0 and (root.Position - myPos).Magnitude <= 400 then
+                    sum += root.Position
+                    n += 1
+                end
+            end
+        end
+        if n == 0 then return nil end
+        local away = myPos - sum / n
+        away = Vector3.new(away.X, 0, away.Z)
+        if away.Magnitude < 1 then return Vector3.new(1, 0, 0) end
+        return away.Unit
+    end
+
+    local function Cleanup()
+        FlyStop()
+        ClearFlightComponents()
+        StopTween()
+        NoclipStop()
+        local char = LocalPlayer.Character
+        if char then SetCharNoclip(char, false) end
+        local hum = _FZ.GetHumanoid(LocalPlayer)
+        if hum and hum.Health > 0 then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+        mf.Mode = nil
+    end
+
+    local function Stop(restore)
+        Cleanup()
+        mf.Active = false
+        if restore and mf.Prev ~= nil then Settings.AutoBounty = mf.Prev end
+        mf.Prev = nil
+        SetButton("FLEE", RED)
+    end
+
+    local function Start()
+        mf.Active = true
+        mf.Prev = Settings.AutoBounty
+        mf.CalmSince = nil
+        mf.Mode = nil
+        Settings.AutoBounty = false -- pauses chase, attacks, skills and auto hop
+        pcall(StopChase)
+        pcall(ResetTarget)
+        HopToken += 1
+        HopPhase = "idle"
+        ManualHop.Active = false
+        ManualHop.Override = false
+        _FZ.Stay.Armed = false
+        SetButton("STOP FLEE", GREEN)
+    end
+
+    _FZ.ToggleManualFlee = function()
+        if mf.Active then Stop(true) else Start() end
+    end
+
+    task.spawn(function()
+        while true do
+            task.wait(0.1)
+            if not mf.Active then continue end
+            _FZ.SafeCall(function()
+                local char = LocalPlayer.Character
+                local hum = _FZ.GetHumanoid(LocalPlayer)
+                local hrp = _FZ.GetHRP(LocalPlayer)
+                if not char or not hum or not hrp or hum.Health <= 0 then
+                    Stop(true)
+                    return
+                end
+                local now = tick()
+                if InCombatNow() then
+                    mf.CalmSince = nil
+                elseif not mf.CalmSince then
+                    mf.CalmSince = now
+                end
+                local calm = mf.CalmSince ~= nil and now - mf.CalmSince >= 2.5
+
+                if not calm then
+                    -- still in combat: keep flying away from the players around you
+                    if mf.Mode ~= "away" then
+                        StopTween()
+                        mf.Mode = "away"
+                        mf.StartY = hrp.Position.Y
+                    end
+                    SetCharNoclip(char, true)
+                    local pos = hrp.Position
+                    local away = AwayVector(pos)
+                    local climbed = pos.Y - (mf.StartY or pos.Y)
+                    local up = climbed < 1500 and 80 or 0
+                    local goal = pos + (away and away * 150 or Vector3.zero) + Vector3.new(0, up, 0)
+                    goal = Frozy:SafeGoal(CFrame.new(goal), true).Position
+                    FlyMoveTo(goal)
+                    return
+                end
+
+                -- combat is over: go to the nearest safe zone
+                if _FZ.IsInSafeZone(LocalPlayer) then
+                    if mf.Mode ~= "safe" then
+                        Cleanup()
+                        mf.Mode = "safe"
+                        SetButton("RESUME", GREEN)
+                    end
+                    return
+                end
+                if mf.Mode ~= "toSafe" then
+                    FlyStop()
+                    ClearFlightComponents()
+                    SetCharNoclip(char, false)
+                    mf.Mode = "toSafe"
+                end
+                local zones = _FZ.GetSafeZones()
+                local best, bestDist = nil, math.huge
+                if zones then
+                    for _, z in ipairs(zones) do
+                        local d = (z.pos - hrp.Position).Magnitude
+                        if d < bestDist then best, bestDist = z, d end
+                    end
+                end
+                if best then
+                    MoveTo(CFrame.new(best.pos), Frozy:Speed())
+                end
+            end)
+        end
+    end)
+end
+
 local function GetSkillUI()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     local main = pg and pg:FindFirstChild("Main")
@@ -3173,6 +3362,9 @@ local function StartSkillLoop()
         end
     end)
 end
+-- The loop only acts while Settings.AutoBounty is on, so start it right away. Before, it only started
+-- from the UI toggle callback and could stay dead after an auto re-execute (config loaded AutoBounty = true).
+StartSkillLoop()
 
 task.spawn(function()
     while true do
@@ -4198,6 +4390,17 @@ UI["NoTargetHopDelay"] = Tabs.Server:Slider({
     end
 })
 
+UI["MaxTargetDistance"] = Tabs.Bounty:Slider({
+    Title = _FZ.T("Max Target Distance"),
+    Desc = "",
+    Value = { Min = 500, Max = 30000, Default = Settings.MaxTargetDistance },
+    Step = 100,
+    IsTextbox = true,
+    Callback = function(value)
+        Settings.MaxTargetDistance = value
+    end
+})
+
 UI["LockTimeBounty"] = Tabs.Bounty:Slider({
     Title = _FZ.T("Lock Time"),
     Desc = "",
@@ -4353,6 +4556,7 @@ local SYNC_ITEMS = {
     { "HopPlayerRange", "dropdown", function() return Settings.HopPlayerRange end },
     { "HopBountyRange", "dropdown", function() return Settings.HopBountyRange end },
     { "LockTimeBounty", "value", function() return Settings.LockTime end },
+    { "MaxTargetDistance", "value", function() return Settings.MaxTargetDistance end },
     { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
     { "NoTargetHopDelay", "value", function() return Settings.NoTargetHopDelay end },
     { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
