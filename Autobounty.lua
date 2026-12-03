@@ -215,12 +215,9 @@ local Settings = {
     AutoFlee = true,
     AutoFleeHP = 40,
     AutoPortalFlee = true,
-    PanicHopEnabled = true,
-    PanicHopHP = 15,
-    PanicHopDistance = 60,
     IgnoreFriendlyArena = true,
     AutoPortalTravel = false,
-    PortalTravelDistance = 1000,
+    PortalTravelDistance = 300,
     ESP = false,
     ESP_ShowName = true,
     ESP_ShowLevel = true,
@@ -289,9 +286,7 @@ function _FZ.ApplyConfigTable(data)
     clampNum("MaxTargetDistance", 500, 30000)
     clampNum("MaxStaySeconds", 60, 3600)
     clampNum("AutoFleeHP", 1, 100)
-    clampNum("PanicHopHP", 1, 100)
-    clampNum("PanicHopDistance", 10, 1000)
-    clampNum("PortalTravelDistance", 200, 5000)
+    clampNum("PortalTravelDistance", 100, 5000)
     clampNum("FastAttackStopHP", 1, 90)
     clampNum("ESP_FontSize", 8, 28)
     clampNum("NoTargetHopDelay", 1, 30)
@@ -1673,7 +1668,7 @@ end
 local HUD = {}
 
 local function SetupHUD()
-local RE_EXECUTE_URL = (getgenv and getgenv().FrozyScriptURL) or "https://raw.githubusercontent.com/zerotwo-real/Autobounty.lua/refs/heads/main/Autobounty_only%20(1).lua"
+local RE_EXECUTE_URL = (getgenv and getgenv().FrozyScriptURL) or "https://raw.githubusercontent.com/zerotwo-real/Autobounty.lua/refs/heads/main/Autobounty.lua"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local BountyBase = nil
@@ -3020,16 +3015,17 @@ task.spawn(function()
 end)
 
 do
-    local FLEE_ASCEND = 1500
+    local FLEE_DISTANCE = 2000
+    local FLEE_HEIGHT = 60
     local FLEE_PLAYER_RANGE = 1500
-    local PANIC_HOP_COOLDOWN = 8
-
     local FleeReturnPos = nil
-    local FleeStartY = nil
-    local PanicHopLastAt = 0
+    local FleeStartPos = nil
+    local FleeDirection = nil
 
-    -- Flies up like FleeUpLogic, but also steers sideways away from the nearest real player,
-    -- so the escape path isn't a dead-straight vertical line a fast-moving attacker can predict.
+    -- Flies far away horizontally (picking a direction away from the nearest real player once,
+    -- and keeping it, so the path doesn't zig-zag), with only a little height for clearance -
+    -- rather than climbing straight up, which doesn't put real distance between you and someone
+    -- chasing you on the ground.
     local function FleeEvadeLogic()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -3038,27 +3034,34 @@ do
 
         SetCharNoclip(char, true)
 
-        local away = Vector3.zero
-        local myHRP = hrp
-        local nearestDist, nearestHRP = nil, nil
-        for _, plr in ipairs(_FZ.Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local phum = _FZ.GetHumanoid(plr)
-                local phrp = _FZ.GetHRP(plr)
-                if phum and phrp and phum.Health > 0 then
-                    local d = (phrp.Position - myHRP.Position).Magnitude
-                    if not nearestDist or d < nearestDist then
-                        nearestDist, nearestHRP = d, phrp
+        if not FleeDirection then
+            local myHRP = hrp
+            local nearestDist, nearestHRP = nil, nil
+            for _, plr in ipairs(_FZ.Players:GetPlayers()) do
+                if plr ~= LocalPlayer then
+                    local phum = _FZ.GetHumanoid(plr)
+                    local phrp = _FZ.GetHRP(plr)
+                    if phum and phrp and phum.Health > 0 then
+                        local d = (phrp.Position - myHRP.Position).Magnitude
+                        if not nearestDist or d < nearestDist then
+                            nearestDist, nearestHRP = d, phrp
+                        end
                     end
                 end
             end
-        end
-        if nearestHRP and nearestDist and nearestDist < 250 then
-            local flat = Vector3.new(myHRP.Position.X - nearestHRP.Position.X, 0, myHRP.Position.Z - nearestHRP.Position.Z)
-            if flat.Magnitude > 1 then away = flat.Unit * 55 end
+            local flat
+            if nearestHRP then
+                flat = Vector3.new(myHRP.Position.X - nearestHRP.Position.X, 0, myHRP.Position.Z - nearestHRP.Position.Z)
+            end
+            if not flat or flat.Magnitude < 1 then
+                local angle = Random.new():NextNumber(0, math.pi * 2)
+                flat = Vector3.new(math.cos(angle), 0, math.sin(angle))
+            end
+            FleeDirection = flat.Unit
         end
 
-        FlyMoveTo(hrp.Position + Vector3.new(0, 100, 0) + away)
+        local target = (FleeStartPos or hrp.Position) + FleeDirection * FLEE_DISTANCE + Vector3.new(0, FLEE_HEIGHT, 0)
+        FlyMoveTo(target)
     end
 
     local function PlayersWithinRange(range)
@@ -3082,7 +3085,8 @@ do
     local function ClearFleeState()
         _FZ.FleeActive = false
         FleeReturnPos = nil
-        FleeStartY = nil
+        FleeStartPos = nil
+        FleeDirection = nil
     end
 
     local function StopFleeFly()
@@ -3111,21 +3115,6 @@ do
 
             local hpPercent = (hum.Health / hum.MaxHealth) * 100
 
-            -- Emergency hop: someone is right next to you at critical HP (possibly a faster/modified
-            -- client closing the gap). Works even with Auto Flee switched off, and bypasses the normal
-            -- no-target hop gating because waiting here can get you killed.
-            if Settings.PanicHopEnabled and hpPercent <= Settings.PanicHopHP
-                and tick() - PanicHopLastAt >= PANIC_HOP_COOLDOWN then
-                local enemyDist = GetNearestEnemyDistance(Settings.PanicHopDistance + 300)
-                if enemyDist and enemyDist <= Settings.PanicHopDistance then
-                    PanicHopLastAt = tick()
-                    HopToast("Critical HP and an enemy is right on top of you, emergency hopping")
-                    ManualHop.Active = true
-                    ManualHop.Override = true
-                    DoServerHop(true)
-                end
-            end
-
             if not Settings.AutoFlee then
                 if _FZ.FleeActive then StopFleeFly() end
                 ClearFleeState()
@@ -3142,11 +3131,13 @@ do
                 if not _FZ.FleeActive then
                     _FZ.FleeActive = true
                     FleeReturnPos = hrp.CFrame
-                    FleeStartY = hrp.Position.Y
+                    FleeStartPos = hrp.Position
+                    FleeDirection = nil
                     StopTween()
                 end
-                local climbed = hrp.Position.Y - (FleeStartY or hrp.Position.Y)
-                if climbed < FLEE_ASCEND then
+                local traveled = FleeStartPos and (Vector3.new(hrp.Position.X, 0, hrp.Position.Z)
+                    - Vector3.new(FleeStartPos.X, 0, FleeStartPos.Z)).Magnitude or 0
+                if traveled < FLEE_DISTANCE - 100 then
                     _FZ.SafeCall(FleeEvadeLogic)
                 else
                     FlyStop()
@@ -3212,13 +3203,26 @@ do
         local function scan(container)
             if not container then return nil end
             for _, item in ipairs(container:GetChildren()) do
-                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" and string.find(string.lower(item.Name), "portal", 1, true) then
-                    return item
+                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" then
+                    if string.find(string.lower(item.Name), "portal", 1, true) then
+                        return item
+                    end
                 end
             end
             return nil
         end
-        return scan(LocalPlayer.Character) or scan(LocalPlayer:FindFirstChild("Backpack"))
+        local named = scan(LocalPlayer.Character) or scan(LocalPlayer:FindFirstChild("Backpack"))
+        if named then return named end
+        -- Fallback: the fruit's Tool.Name isn't reliably "Portal" in every build, so if the
+        -- person turned Auto Portal Flee on, trust that and use whichever fruit is equipped.
+        local function scanAny(container)
+            if not container then return nil end
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" then return item end
+            end
+            return nil
+        end
+        return scanAny(LocalPlayer.Character)
     end
 
     local function PressV()
@@ -3626,7 +3630,7 @@ local function PortalTravelTick()
     local dist = (root.Position - myHRP.Position).Magnitude
     if dist < Settings.PortalTravelDistance then return end
     local tool = _FZ.FindWeaponTool("Blox Fruit")
-    if not tool or not (tool.Name:lower():find("portal")) then return end
+    if not tool then return end
     if _FZ.IsWeaponLocked() then return end
     LastPortalTravelAt = tick()
     _FZ.LockWeapon("portal_travel", 1.2)
@@ -4637,37 +4641,6 @@ UI["AutoFleeHP"] = Tabs.Attacks:Slider({
     end
 })
 
-UI["PanicHopEnabled"] = Tabs.Attacks:Toggle({
-    Title = _FZ.T("Emergency Hop"),
-    Desc = "At critical HP with an enemy right next to you, hop server immediately instead of just flying",
-    Value = Settings.PanicHopEnabled,
-    Callback = function(v)
-        Settings.PanicHopEnabled = v
-    end
-})
-
-UI["PanicHopHP"] = Tabs.Attacks:Slider({
-    Title = _FZ.T("Emergency Hop HP (%)"),
-    Desc = "Should be lower than the Flee HP threshold",
-    Value = { Min = 1, Max = 100, Default = Settings.PanicHopHP },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.PanicHopHP = v
-    end
-})
-
-UI["PanicHopDistance"] = Tabs.Attacks:Slider({
-    Title = _FZ.T("Emergency Hop distance (studs)"),
-    Desc = "How close an enemy must be to trigger the emergency hop",
-    Value = { Min = 10, Max = 300, Default = Settings.PanicHopDistance },
-    Step = 5,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.PanicHopDistance = v
-    end
-})
-
 UI["IgnoreFriendlyArena"] = Tabs.Attacks:Toggle({
     Title = _FZ.T("Ignore Friendly 1v1 (Colosseum/Hydra)"),
     Desc = "Skip players dueling in a Friendly 1v1 and hop to another server instead of waiting",
@@ -4688,8 +4661,9 @@ UI["AutoPortalTravel"] = Tabs.Attacks:Toggle({
 
 UI["PortalTravelDistance"] = Tabs.Attacks:Slider({
     Title = _FZ.T("Portal Travel min distance (studs)"),
-    Value = { Min = 200, Max = 5000, Default = Settings.PortalTravelDistance },
-    Step = 100,
+    Desc = "A target can usually only be locked once their character is loaded nearby, so a high value here may rarely or never trigger - lower it if it never fires",
+    Value = { Min = 100, Max = 5000, Default = Settings.PortalTravelDistance },
+    Step = 50,
     IsTextbox = true,
     Callback = function(v)
         Settings.PortalTravelDistance = v
@@ -4973,9 +4947,6 @@ local SYNC_ITEMS = {
     { "AutoSoru", "toggle", function() return Settings.AutoSoru end },
     { "AutoFlee", "toggle", function() return Settings.AutoFlee end },
     { "AutoFleeHP", "value", function() return Settings.AutoFleeHP end },
-    { "PanicHopEnabled", "toggle", function() return Settings.PanicHopEnabled end },
-    { "PanicHopHP", "value", function() return Settings.PanicHopHP end },
-    { "PanicHopDistance", "value", function() return Settings.PanicHopDistance end },
     { "IgnoreFriendlyArena", "toggle", function() return Settings.IgnoreFriendlyArena end },
     { "AutoPortalTravel", "toggle", function() return Settings.AutoPortalTravel end },
     { "PortalTravelDistance", "value", function() return Settings.PortalTravelDistance end },
@@ -5052,7 +5023,6 @@ local LastSaveError = nil
 local LastSaveOk = false
 
 function _FZ.SaveConfig(silent)
-    if _FZ.FrozyState and _FZ.FrozyState.Enabled then return true end
     if type(writefile) ~= "function" then
         LastSaveError = _FZ.T("Executor does not support writefile")
         LastSaveOk = false
