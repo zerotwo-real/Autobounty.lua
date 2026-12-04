@@ -1122,10 +1122,35 @@ end
 function Frozy:SnapRange()
     return self:IsV4() and 100 or self.SnapDist
 end
-function Frozy:ApplyWaterWalk(on)
+-- The named water part only exists under this exact path on some of the game's worlds/maps;
+-- on the others this silently found nothing, WaterWalk did nothing, and the character sank
+-- straight through the water there. This also searches by material as a fallback so it works
+-- regardless of which world/map the part structure belongs to.
+local WaterPlaneCache = { At = 0, Part = nil }
+local function FindWaterPlane()
+    if WaterPlaneCache.Part and WaterPlaneCache.Part.Parent and tick() - WaterPlaneCache.At < 5 then
+        return WaterPlaneCache.Part
+    end
     local map = _FZ.Workspace:FindFirstChild("Map")
     local plane = map and map:FindFirstChild("WaterBase-Plane")
-    if not plane or not plane:IsA("BasePart") then plane = nil end
+    if not (plane and plane:IsA("BasePart")) then
+        plane = nil
+        local root = map or _FZ.Workspace
+        local best, bestArea = nil, 0
+        for _, part in ipairs(root:GetDescendants()) do
+            if part:IsA("BasePart") and part.Material == Enum.Material.Water then
+                local area = part.Size.X * part.Size.Z
+                if area > bestArea then best, bestArea = part, area end
+            end
+        end
+        plane = best
+    end
+    WaterPlaneCache.Part, WaterPlaneCache.At = plane, tick()
+    return plane
+end
+
+function Frozy:ApplyWaterWalk(on)
+    local plane = FindWaterPlane()
     if self.WalkPlane and (self.WalkPlane ~= plane or not on) then
         pcall(function()
             if self.WalkPlane.Size == self.WalkApplied then self.WalkPlane.Size = self.WalkOriginal end
@@ -1154,9 +1179,7 @@ end)
 function Frozy:WaterSurface()
     if self.WaterCheckedAt and tick() - self.WaterCheckedAt < 1 then return self.WaterY, self.WaterPlane end
     self.WaterCheckedAt = tick()
-    local map = _FZ.Workspace:FindFirstChild("Map")
-    local plane = map and map:FindFirstChild("WaterBase-Plane")
-    self.WaterPlane = plane and plane:IsA("BasePart") and plane or nil
+    self.WaterPlane = FindWaterPlane()
     self.WaterY = self.WaterPlane and self.WaterPlane.Position.Y + self.WaterPlane.Size.Y * 0.5 or nil
     return self.WaterY, self.WaterPlane
 end
@@ -3759,7 +3782,11 @@ task.spawn(function()
     end
 end)
 
-local M1_RANGE = 500
+-- A real M1 swing only reaches a few studs. 500 meant every hit was fired from far outside
+-- any plausible melee range, which is almost certainly why the server rejected/flagged every
+-- single kill, every time, rather than just some of them. Tune this if kills still don't land
+-- (raise it a little) or still flag (lower it further).
+local M1_RANGE = 14
 
 -- true when "don't kill" is on and this model is a player at/below the HP limit
 function _FZ.IsLowPlayer(model, hum)
